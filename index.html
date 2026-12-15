@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iberia Clinical Trials Tracker</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.min.css">
+<style>
+:root{
+  --bg:#f5f6f8; --panel:#fff; --ink:#1c2430; --muted:#667085; --line:#e3e6eb; --accent:#5b2a86;
+  --rec:#1a9850; --upc:#4575b4; --ong:#e0a100; --stop:#d73027; --done:#8a8f98; --unk:#b9bdc4;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:650}
+header .sub{color:var(--muted);font-size:12px}
+@media (max-width:1500px){header .sub.hide{display:none}}
+header .sp{flex:1}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);padding:6px 11px;border-radius:7px}
+button:hover{background:#f0f1f4}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{filter:brightness(1.1)}
+button:disabled{opacity:.55;cursor:default}
+button.small{padding:3px 8px;font-size:12px}
+button.link{border:0;background:none;color:var(--accent);padding:0}
+main{display:grid;grid-template-columns:420px 1fr;height:calc(100% - 55px)}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;display:flex;flex-direction:column;min-height:0}
+#map{height:100%;width:100%}
+.sec{padding:10px 14px;border-bottom:1px solid var(--line)}
+.sec h3{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12.5px;cursor:pointer;user-select:none;background:#fff}
+.chip.on{background:#f1eaf7;border-color:var(--accent)}
+.chip .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.chip .n{color:var(--muted);font-size:11px}
+input[type=text],input[type=search],input[type=number],select,textarea{font:inherit;width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink)}
+textarea{resize:vertical;min-height:60px}
+label.chk{display:flex;gap:6px;align-items:center;font-size:13px}
+.row{display:flex;gap:8px;align-items:center}
+.stats{display:flex;gap:14px;color:var(--muted);font-size:12.5px}
+.stats b{color:var(--ink)}
+#list{flex:1;overflow:auto}
+.trial{padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.trial:hover{background:#fafafc}
+.trial.sel{background:#f1eaf7}
+.trial .t{font-weight:600;font-size:13.5px}
+.trial .m{color:var(--muted);font-size:12px;margin-top:2px}
+.badge{display:inline-block;border-radius:5px;padding:1px 7px;font-size:11px;font-weight:600;color:#fff;margin-right:4px;vertical-align:1px}
+.badge.argx{background:var(--accent)}
+.badge.man{background:#475467}
+.badge.grp{background:#eef0f4;color:#344054}
+.empty{padding:24px 14px;color:var(--muted)}
+.detail{padding:12px 14px;overflow:auto;flex:1}
+.detail h2{margin:4px 0 2px;font-size:16px}
+.detail .site-trial{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0}
+.note{background:#fffbea;border:1px solid #f3e3a1;border-radius:7px;padding:6px 9px;margin:6px 0;font-size:13px;white-space:pre-wrap}
+.note small{display:block;color:var(--muted)}
+.err{color:var(--stop);font-size:12.5px;padding:6px 14px}
+.legend{position:absolute;left:432px;bottom:22px;z-index:500;background:#fffe;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12px;display:flex;gap:10px;flex-wrap:wrap;max-width:560px}
+.legend span{display:inline-flex;gap:5px;align-items:center}
+.legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.pin{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px #0006;color:#fff;font-weight:700;font-size:11.5px;display:flex;align-items:center;justify-content:center}
+.pin.hl{outline:3px solid var(--accent);outline-offset:1px}
+.cl{background:#2b3a55;color:#fff;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 5px #0006;display:flex;align-items:center;justify-content:center;font-weight:700}
+.marker-cluster,.marker-cluster div{background:none!important}
+/* modal */
+.modal-bg{position:fixed;inset:0;background:#0007;z-index:2000;display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px}
+.modal-bg.open{display:flex}
+.modal{background:#fff;border-radius:12px;max-width:620px;width:100%;padding:18px 20px}
+.modal h2{margin:0 0 10px;font-size:17px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.f{margin:8px 0}
+.f>span{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.sitechip{display:flex;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:7px;padding:5px 8px;margin:4px 0;font-size:13px}
+body.picking #map{cursor:crosshair}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1c2430;color:#fff;padding:8px 14px;border-radius:8px;z-index:3000;display:none}
+@media (max-width:820px){main{grid-template-columns:1fr;grid-template-rows:50% 50%}aside{order:2;border-right:0}.legend{left:10px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Iberia Clinical Trials Tracker</h1>
+  <span class="sub hide">Spain &amp; Portugal · argenx pipeline indications · source: ClinicalTrials.gov</span>
+  <span class="sp"></span>
+  <span class="sub" id="updated">Never refreshed</span>
+  <button id="btnRefresh" class="primary">⟳ Refresh from ClinicalTrials.gov</button>
+  <button id="btnAdd">＋ Add trial</button>
+  <button id="btnExport">Export</button>
+  <button id="btnImport">Import</button>
+  <input type="file" id="fileImport" accept="application/json" hidden>
+</header>
+
+<main>
+  <aside>
+    <div class="sec">
+      <h3>Indication</h3>
+      <div class="chips" id="fGroups"></div>
+    </div>
+    <div class="sec">
+      <h3>Status</h3>
+      <div class="chips" id="fStatus"></div>
+    </div>
+    <div class="sec">
+      <div class="row" style="margin-bottom:6px">
+        <select id="fCountry" style="width:auto"><option value="">Spain + Portugal</option><option>Spain</option><option>Portugal</option></select>
+        <input type="search" id="fText" placeholder="Search title, NCT, drug, hospital, city…">
+      </div>
+      <div class="row" style="justify-content:space-between">
+        <label class="chk"><input type="checkbox" id="fArgx"> argenx trials only</label>
+        <label class="chk"><input type="checkbox" id="fManual"> manual only</label>
+      </div>
+      <div class="stats" style="margin-top:8px"><span><b id="sTrials">0</b> trials</span><span><b id="sSites">0</b> sites</span><span id="sNotes"></span><span id="sUnmapped" title="Sites with no coordinates in the registry; shown in trial details only"></span></div>
+    </div>
+    <div id="err" class="err" hidden></div>
+    <div id="list"></div>
+    <div id="detail" class="detail" hidden></div>
+  </aside>
+  <div style="position:relative"><div id="map"></div><div class="legend" id="legend"></div></div>
+</main>
+
+<div class="modal-bg" id="modal"><div class="modal">
+  <h2 id="mTitle">Add trial manually</h2>
+  <div class="f"><span>Title *</span><input type="text" id="mTitleIn"></div>
+  <div class="grid2">
+    <div class="f"><span>NCT ID / other registry ID (optional)</span><input type="text" id="mNct" placeholder="NCT… or EU CT number"></div>
+    <div class="f"><span>Indication *</span><select id="mGroup"></select></div>
+    <div class="f"><span>Sponsor</span><input type="text" id="mSponsor"></div>
+    <div class="f"><span>Phase</span><select id="mPhase"><option value="">—</option><option>Phase 1</option><option>Phase 1/2</option><option>Phase 2</option><option>Phase 2/3</option><option>Phase 3</option><option>Phase 4</option><option>N/A</option></select></div>
+    <div class="f"><span>Status *</span><select id="mStatus"></select></div>
+    <div class="f"><span>Drug / intervention</span><input type="text" id="mDrug"></div>
+  </div>
+  <div class="f"><span>Notes</span><textarea id="mNotes"></textarea></div>
+  <div class="f"><span>Sites * — pick an existing center, or define a new one (click “pick on map” to set coordinates)</span>
+    <div class="row"><input type="text" id="mSiteName" list="siteList" placeholder="Hospital / center name"><datalist id="siteList"></datalist></div>
+    <div class="grid2" style="margin-top:6px">
+      <input type="text" id="mSiteCity" placeholder="City">
+      <select id="mSiteCountry"><option>Spain</option><option>Portugal</option></select>
+      <input type="number" step="any" id="mSiteLat" placeholder="Latitude">
+      <input type="number" step="any" id="mSiteLon" placeholder="Longitude">
+    </div>
+    <div class="row" style="margin-top:6px"><button class="small" id="btnPick">📍 Pick on map</button><button class="small" id="btnAddSite">Add site to trial</button></div>
+    <div id="mSites"></div>
+  </div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="mCancel">Cancel</button><button class="primary" id="mSave">Save trial</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+<script>
+/* =============================================================
+   CONFIG — edit here to change tracked indications
+   ============================================================= */
+const GROUPS = [
+  {id:'MG',   label:'Myasthenia gravis', q:'myasthenia gravis',                       re:/myasthenia|\bgMG\b/i, core:true},
+  {id:'CIDP', label:'CIDP',              q:'chronic inflammatory demyelinating polyneuropathy OR CIDP', re:/\bCIDP\b|chronic inflammatory demyelinating/i, core:true},
+  {id:'MMN',  label:'MMN',               q:'multifocal motor neuropathy',             re:/multifocal motor neuropathy|\bMMN\b/i, core:true},
+  {id:'MYO',  label:'Myositis (DM, IMNM, ASyS…)', q:'myositis OR dermatomyositis OR immune-mediated necrotizing myopathy OR antisynthetase syndrome', re:/myositis|necroti[sz]ing myopathy|\bIMNM\b|synthetase|inflammatory myopathy/i, core:true},
+  {id:'TED',  label:'Thyroid eye disease', q:'thyroid eye disease OR Graves orbitopathy', re:/thyroid eye|graves.{0,3} (orbitopathy|ophthalmopathy)|thyroid.associated ophthalmopathy|\bTED\b/i},
+  {id:'SJS',  label:'Sjögren’s',         q:'Sjogren',                                 re:/sj[oö]gren/i},
+  {id:'SSC',  label:'Systemic sclerosis',q:'systemic sclerosis',                      re:/systemic sclerosis|scleroderma/i},
+  {id:'ITP',  label:'ITP',               q:'immune thrombocytopenia',                 re:/thrombocytopeni|\bITP\b/i},
+];
+const COUNTRIES = ['Spain','Portugal'];
+const ARGX_RE = /argenx|efgartigimod|empasiprubart|ARGX-|vyvgart|vyvdura/i;
+const STATUS = {
+  rec:{label:'Recruiting',        color:'#1a9850', rank:5},
+  upc:{label:'Not yet recruiting',color:'#4575b4', rank:4},
+  ong:{label:'Ongoing (not recruiting)', color:'#e0a100', rank:3},
+  stp:{label:'Stopped',           color:'#d73027', rank:2},
+  cmp:{label:'Completed',         color:'#8a8f98', rank:1},
+  unk:{label:'Unknown',           color:'#b9bdc4', rank:0},
+};
+const RAW2CAT = {RECRUITING:'rec',ENROLLING_BY_INVITATION:'rec',NOT_YET_RECRUITING:'upc',ACTIVE_NOT_RECRUITING:'ong',
+  TERMINATED:'stp',WITHDRAWN:'stp',SUSPENDED:'stp',COMPLETED:'cmp',UNKNOWN:'unk',NO_LONGER_AVAILABLE:'unk'};
+// fallback coordinates for sites lacking geoPoint in the registry
+const CITY_XY = {madrid:[40.4168,-3.7038],barcelona:[41.3874,2.1686],valencia:[39.4699,-0.3763],sevilla:[37.3891,-5.9845],seville:[37.3891,-5.9845],
+  malaga:[36.7213,-4.4214],'málaga':[36.7213,-4.4214],bilbao:[43.263,-2.935],zaragoza:[41.6488,-0.8891],pamplona:[42.8125,-1.6458],
+  santander:[43.4623,-3.81],oviedo:[43.3614,-5.8593],barakaldo:[43.2956,-2.9886],badalona:[41.45,2.2474],majadahonda:[40.4733,-3.8714],
+  alcala:[40.4818,-3.3635],getafe:[40.3083,-3.7327],lisboa:[38.7223,-9.1393],lisbon:[38.7223,-9.1393],porto:[41.1579,-8.6291],coimbra:[40.2033,-8.4103],
+  braga:[41.5454,-8.4265],faro:[37.0194,-7.9304],'hospitalet de llobregat':[41.3596,2.1002],'l\'hospitalet de llobregat':[41.3596,2.1002],
+  murcia:[37.9922,-1.1307],granada:[37.1773,-3.5986],cordoba:[37.8882,-4.7794],'córdoba':[37.8882,-4.7794],salamanca:[40.9701,-5.6635],
+  valladolid:[41.6523,-4.7245],'a coruña':[43.3623,-8.4115],'santiago de compostela':[42.8782,-8.5448],vigo:[42.2406,-8.7207],
+  'palma':[39.5696,2.6502],'las palmas de gran canaria':[28.1235,-15.4363],'santa cruz de tenerife':[28.4636,-16.2518],'sant cugat del vallès':[41.4722,2.0864]};
+
+/* =============================================================
+   STATE + STORAGE
+   ============================================================= */
+const LS = {cache:'itt.v1.cache', manual:'itt.v1.manual', notes:'itt.v1.notes', ui:'itt.v1.ui'};
+function load(k,def){try{const v=localStorage.getItem(k);return v?JSON.parse(v):def}catch(e){return def}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Could not save to browser storage')}}
+let cache  = load(LS.cache,  {fetchedAt:null, trials:[]});   // API trials (normalized)
+let manual = load(LS.manual, []);                            // manual trials (same shape, manual:true)
+let notes  = load(LS.notes,  {});                            // key: "site:<siteKey>" or "trial:<id>" -> [{ts,text}]
+let ui     = load(LS.ui,     {groups:GROUPS.filter(g=>g.core).map(g=>g.id), status:['rec','upc','ong','stp'], country:'', argx:false, manual:false, text:''});
+let selTrial = null, selSite = null;
+
+const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+const siteKey = (name,city)=> (String(name||'').trim()+'|'+String(city||'').trim()).toLowerCase().replace(/\s+/g,' ');
+const groupById = id => GROUPS.find(g=>g.id===id);
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',2800)}
+
+/* =============================================================
+   CLINICALTRIALS.GOV API v2
+   ============================================================= */
+const API='https://clinicaltrials.gov/api/v2/studies';
+const FIELDS=['NCTId','BriefTitle','OfficialTitle','OverallStatus','LeadSponsorName','Phase','Condition','InterventionName','StartDate','PrimaryCompletionDate','EnrollmentCount','LastUpdatePostDate','WhyStopped',
+  'LocationFacility','LocationCity','LocationCountry','LocationStatus','LocationGeoPoint'].join(',');
+
+async function fetchAll(cond,country){
+  const out=[]; let token=null, guard=0;
+  do{
+    const p=new URLSearchParams({'query.cond':cond,'query.locn':country,pageSize:'100',fields:FIELDS});
+    if(token)p.set('pageToken',token);
+    const r=await fetch(API+'?'+p);
+    if(!r.ok)throw new Error('ClinicalTrials.gov '+r.status+' for "'+cond+'" / '+country);
+    const j=await r.json(); out.push(...(j.studies||[])); token=j.nextPageToken||null;
+  }while(token&&++guard<20);
+  return out;
+}
+
+function normalize(study,groupId){
+  const ps=study.protocolSection||{}, id=ps.identificationModule||{}, st=ps.statusModule||{}, sp=ps.sponsorCollaboratorsModule||{},
+        dm=ps.designModule||{}, cm=ps.conditionsModule||{}, am=ps.armsInterventionsModule||{}, cl=ps.contactsLocationsModule||{};
+  const overall=st.overallStatus||'UNKNOWN';
+  const interventions=(am.interventions||[]).map(i=>i.name).filter(Boolean);
+  const t={
+    id:id.nctId, source:'ctgov', title:id.briefTitle||id.officialTitle||id.nctId, sponsor:(sp.leadSponsor||{}).name||'',
+    phase:(dm.phases||[]).map(p=>p.replace('PHASE','Phase ').replace('EARLY_Phase 1','Early Phase 1').replace('NA','N/A')).join('/')||'',
+    overall, conditions:cm.conditions||[], interventions,
+    start:(st.startDate||{}).date||'', primaryCompletion:(st.primaryCompletionDate||{}).date||'',
+    enrollment:(dm.enrollmentInfo||{}).count??null, updated:(st.lastUpdatePostDate)||'', whyStopped:st.whyStopped||'',
+    groups:[groupId], sites:[]
+  };
+  for(const l of (cl.locations||[])){
+    if(!COUNTRIES.includes(l.country))continue;
+    let lat=l.geoPoint?.lat, lon=l.geoPoint?.lon, approx=false;
+    if(lat==null){const c=CITY_XY[String(l.city||'').toLowerCase()]; if(c){lat=c[0];lon=c[1];approx=true}}
+    t.sites.push({name:l.facility||('(facility not listed) '+(l.city||'')), city:l.city||'', country:l.country, status:l.status||null, lat:lat??null, lon:lon??null, approx});
+  }
+  return t;
+}
+
+async function refresh(){
+  const btn=$('btnRefresh'); btn.disabled=true; $('err').hidden=true;
+  const byId=new Map(); let done=0; const jobs=[];
+  for(const g of GROUPS)for(const c of COUNTRIES)jobs.push({g,c});
+  const errors=[];
+  await Promise.all(jobs.map(async({g,c})=>{
+    try{
+      const studies=await fetchAll(g.q,c);
+      for(const s of studies){
+        const t=normalize(s,g.id); if(!t.id)continue;
+        const text=[t.title,...t.conditions].join(' ');
+        if(!g.re.test(text))continue;                       // drop loose search matches
+        const prev=byId.get(t.id);
+        if(prev){ if(!prev.groups.includes(g.id))prev.groups.push(g.id);
+                  const have=new Set(prev.sites.map(x=>siteKey(x.name,x.city)));
+                  t.sites.forEach(x=>{if(!have.has(siteKey(x.name,x.city)))prev.sites.push(x)}); }
+        else byId.set(t.id,t);
+      }
+    }catch(e){errors.push(e.message)}
+    btn.textContent='⟳ Refreshing… '+(++done)+'/'+jobs.length;
+  }));
+  const trials=[...byId.values()].filter(t=>t.sites.length);
+  if(trials.length||!errors.length){cache={fetchedAt:new Date().toISOString(),trials};save(LS.cache,cache)}
+  if(errors.length){$('err').hidden=false;$('err').textContent='Some requests failed: '+[...new Set(errors)].slice(0,3).join(' · ')+(trials.length?' (partial data kept)':' (previous data kept)')}
+  btn.disabled=false; btn.textContent='⟳ Refresh from ClinicalTrials.gov';
+  renderAll(); toast(errors.length?'Refresh finished with errors':'Updated: '+trials.length+' trials');
+}
+
+/* =============================================================
+   DERIVED DATA
+   ============================================================= */
+const allTrials = ()=>[...cache.trials, ...manual];
+const isArgx = t => ARGX_RE.test(t.sponsor+' '+(t.interventions||[]).join(' ')+' '+t.title);
+function effCat(t,s){                       // effective status category of a site within a trial
+  const o=RAW2CAT[t.overall]||'unk';
+  if((o==='rec'||o==='upc')&&s.status&&RAW2CAT[s.status])return RAW2CAT[s.status];
+  return o;
+}
+function filtered(){
+  const q=ui.text.trim().toLowerCase(), res=[];
+  for(const t of allTrials()){
+    if(!t.groups.some(g=>ui.groups.includes(g)))continue;
+    if(ui.argx&&!isArgx(t))continue;
+    if(ui.manual&&!t.manual)continue;
+    const sites=t.sites.filter(s=>(!ui.country||s.country===ui.country)&&ui.status.includes(effCat(t,s)));
+    if(!sites.length)continue;
+    if(q){const hay=[t.id,t.title,t.sponsor,(t.interventions||[]).join(' '),...sites.map(s=>s.name+' '+s.city)].join(' ').toLowerCase();
+          if(!hay.includes(q))continue;}
+    res.push({t,sites});
+  }
+  return res;
+}
+
+/* =============================================================
+   MAP
+   ============================================================= */
+const map=L.map('map',{zoomControl:true}).setView([40.0,-4.5],6);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(map);
+const cluster=L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:38,
+  iconCreateFunction:c=>{const n=c.getChildCount();return L.divIcon({html:'<div class="cl" style="width:34px;height:34px">'+n+'</div>',className:'',iconSize:[34,34]})}});
+map.addLayer(cluster);
+let pickMode=false;
+map.on('click',e=>{ if(!pickMode)return;
+  $('mSiteLat').value=e.latlng.lat.toFixed(5); $('mSiteLon').value=e.latlng.lng.toFixed(5);
+  pickMode=false; document.body.classList.remove('picking'); $('modal').classList.add('open'); });
+
+function siteIndex(rows){                    // group filtered rows by physical site
+  const m=new Map();
+  for(const {t,sites} of rows)for(const s of sites){
+    if(s.lat==null)continue;
+    const k=siteKey(s.name,s.city);
+    if(!m.has(k))m.set(k,{key:k,name:s.name,city:s.city,country:s.country,lat:s.lat,lon:s.lon,approx:s.approx,items:[]});
+    m.get(k).items.push({t,cat:effCat(t,s)});
+  }
+  return m;
+}
+function renderMap(rows){
+  cluster.clearLayers();
+  const idx=siteIndex(rows);
+  for(const s of idx.values()){
+    const best=s.items.reduce((a,b)=>STATUS[b.cat].rank>STATUS[a.cat].rank?b:a).cat;
+    const hl=selTrial&&s.items.some(i=>i.t.id===selTrial);
+    const icon=L.divIcon({className:'',iconSize:[26,26],html:'<div class="pin'+(hl?' hl':'')+'" style="background:'+STATUS[best].color+'">'+s.items.length+'</div>'});
+    const m=L.marker([s.lat,s.lon],{icon,title:s.name});
+    m.bindTooltip(esc(s.name)+(s.city?' — '+esc(s.city):'')+' · '+s.items.length+' trial(s)');
+    m.on('click',()=>openSite(s.key));
+    cluster.addLayer(m);
+  }
+  return idx;
+}
+
+/* =============================================================
+   RENDER
+   ============================================================= */
+function chip(label,on,color,count,onclick){
+  const e=document.createElement('span'); e.className='chip'+(on?' on':'');
+  e.innerHTML=(color?'<i class="dot" style="background:'+color+'"></i>':'')+esc(label)+(count!=null?' <span class="n">'+count+'</span>':'');
+  e.onclick=onclick; return e;
+}
+function toggle(arr,v){const i=arr.indexOf(v); i<0?arr.push(v):arr.splice(i,1)}
+
+function renderFilters(){
+  const gc={}, sc={};
+  for(const t of allTrials()){for(const g of t.groups)gc[g]=(gc[g]||0)+1}
+  const fg=$('fGroups'); fg.innerHTML='';
+  GROUPS.forEach(g=>fg.append(chip(g.label,ui.groups.includes(g.id),null,gc[g.id]||0,()=>{toggle(ui.groups,g.id);persist();renderAll()})));
+  for(const t of allTrials())for(const s of t.sites){const c=effCat(t,s);sc[c]=(sc[c]||0)+1}
+  const fs=$('fStatus'); fs.innerHTML='';
+  Object.entries(STATUS).forEach(([k,v])=>fs.append(chip(v.label,ui.status.includes(k),v.color,null,()=>{toggle(ui.status,k);persist();renderAll()})));
+  $('fCountry').value=ui.country; $('fArgx').checked=ui.argx; $('fManual').checked=ui.manual; $('fText').value=ui.text;
+  $('legend').innerHTML=Object.values(STATUS).map(v=>'<span><i style="background:'+v.color+'"></i>'+v.label+'</span>').join('')+'<span style="color:#667085">· pin number = trials at site (colour = most active status)</span>';
+}
+function persist(){save(LS.ui,ui)}
+
+function trialCard(t,sites){
+  const cat=RAW2CAT[t.overall]||'unk', d=document.createElement('div');
+  d.className='trial'+(selTrial===t.id?' sel':''); d.dataset.id=t.id;
+  const gl=t.groups.map(g=>'<span class="badge grp">'+esc(groupById(g)?.label.split(' (')[0]||g)+'</span>').join('');
+  d.innerHTML='<div class="t">'+esc(t.title)+'</div><div class="m">'+
+    '<span class="badge" style="background:'+STATUS[cat].color+'">'+esc(t.overall.replace(/_/g,' ').toLowerCase())+'</span>'+
+    (isArgx(t)?'<span class="badge argx">argenx</span>':'')+(t.manual?'<span class="badge man">manual</span>':'')+gl+'<br>'+
+    esc(t.id)+(t.phase?' · '+esc(t.phase):'')+(t.sponsor?' · '+esc(t.sponsor):'')+' · '+sites.length+' site'+(sites.length>1?'s':'')+'</div>';
+  d.onclick=()=>{selTrial=selTrial===t.id?null:t.id;selSite=null;renderAll();if(selTrial)fitTrial(t,sites)};
+  return d;
+}
+function fitTrial(t,sites){const pts=sites.filter(s=>s.lat!=null).map(s=>[s.lat,s.lon]); if(pts.length)map.fitBounds(pts,{padding:[60,60],maxZoom:9})}
+
+function renderAll(){
+  renderFilters();
+  const rows=filtered();
+  const idx=renderMap(rows);
+  $('sTrials').textContent=rows.length; $('sSites').textContent=idx.size;
+  $('updated').textContent=cache.fetchedAt?'Registry data: '+new Date(cache.fetchedAt).toLocaleString():'Never refreshed — press Refresh';
+  const un=rows.reduce((n,r)=>n+r.sites.filter(x=>x.lat==null).length,0); $('sUnmapped').textContent=un?un+' not mappable':'';
+  $('sNotes').textContent=Object.keys(notes).length?Object.keys(notes).length+' with notes':'';
+  const list=$('list'), det=$('detail');
+  if(selSite&&idx.has(selSite)){list.hidden=true;det.hidden=false;renderSite(idx.get(selSite));return}
+  selSite=null; det.hidden=true; list.hidden=false; list.innerHTML='';
+  if(!rows.length){list.innerHTML='<div class="empty">'+(cache.trials.length||manual.length?'No trials match the filters.':'No data yet. Press <b>Refresh from ClinicalTrials.gov</b> to download trials for Spain and Portugal.')+'</div>';return}
+  rows.sort((a,b)=>STATUS[RAW2CAT[b.t.overall]||'unk'].rank-STATUS[RAW2CAT[a.t.overall]||'unk'].rank);
+  rows.forEach(({t,sites})=>list.append(trialCard(t,sites)));
+}
+
+function openSite(key){selSite=key;renderAll()}
+
+function renderSite(s){
+  const det=$('detail'), nk='site:'+s.key, ns=notes[nk]||[];
+  det.innerHTML='<button class="small" id="back">← All trials</button><h2>'+esc(s.name)+'</h2><div class="m" style="color:var(--muted)">'+esc(s.city)+', '+esc(s.country)+
+    (s.approx?' · <i>approximate location (city centre)</i>':'')+'</div>'+
+    '<h3 style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:14px 0 0">Trials at this site</h3>';
+  s.items.sort((a,b)=>STATUS[b.cat].rank-STATUS[a.cat].rank).forEach(({t,cat})=>{
+    const d=document.createElement('div'); d.className='site-trial';
+    const tn=notes['trial:'+t.id]||[];
+    d.innerHTML='<div><span class="badge" style="background:'+STATUS[cat].color+'">'+STATUS[cat].label+'</span>'+(isArgx(t)?'<span class="badge argx">argenx</span>':'')+(t.manual?'<span class="badge man">manual</span>':'')+'</div>'+
+      '<div style="font-weight:600;margin:4px 0">'+esc(t.title)+'</div>'+
+      '<div style="color:var(--muted);font-size:12px">'+
+        (t.source==='ctgov'?'<a href="https://clinicaltrials.gov/study/'+encodeURIComponent(t.id)+'" target="_blank" rel="noopener">'+esc(t.id)+'</a>':esc(t.id||'no registry ID'))+
+        (t.phase?' · '+esc(t.phase):'')+(t.sponsor?' · '+esc(t.sponsor):'')+
+        (t.start?' · start '+esc(t.start):'')+(t.primaryCompletion?' · primary completion '+esc(t.primaryCompletion):'')+
+        (t.enrollment!=null?' · n='+esc(t.enrollment):'')+'</div>'+
+      (t.whyStopped?'<div style="font-size:12.5px;margin-top:4px"><b>Why stopped:</b> '+esc(t.whyStopped)+'</div>':'')+
+      (t.interventions?.length?'<div style="font-size:12.5px;margin-top:4px"><b>Interventions:</b> '+esc(t.interventions.slice(0,5).join(', '))+'</div>':'')+
+      (t.notes?'<div class="note">'+esc(t.notes)+'</div>':'')+
+      tn.map(n=>'<div class="note">'+esc(n.text)+'<small>'+new Date(n.ts).toLocaleString()+' · trial note</small></div>').join('')+
+      '<div class="row" style="margin-top:6px"><button class="small" data-act="tnote">＋ Trial note</button>'+(t.manual?'<button class="small" data-act="del">Delete manual trial</button>':'')+'</div>';
+    d.querySelector('[data-act=tnote]').onclick=()=>addNote('trial:'+t.id);
+    const del=d.querySelector('[data-act=del]'); if(del)del.onclick=()=>{if(confirm('Delete this manual trial?')){manual=manual.filter(x=>x.id!==t.id);save(LS.manual,manual);renderAll()}};
+    det.append(d);
+  });
+  const nh=document.createElement('div');
+  nh.innerHTML='<h3 style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:16px 0 4px">Center notes</h3>'+
+    (ns.length?ns.map((n,i)=>'<div class="note">'+esc(n.text)+'<small>'+new Date(n.ts).toLocaleString()+' · <button class="link" data-i="'+i+'">delete</button></small></div>').join(''):'<div class="empty" style="padding:4px 0">No notes yet (contacts, PI, visit log, feasibility, etc.).</div>')+
+    '<textarea id="newNote" placeholder="Add a note about this center…"></textarea><div style="margin-top:6px"><button class="primary small" id="saveNote">Save note</button></div>';
+  det.append(nh);
+  $('back').onclick=()=>{selSite=null;renderAll()};
+  $('saveNote').onclick=()=>{const v=$('newNote').value.trim(); if(!v)return; (notes[nk]=notes[nk]||[]).push({ts:Date.now(),text:v}); save(LS.notes,notes); renderAll()};
+  nh.querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>{notes[nk].splice(+b.dataset.i,1); if(!notes[nk].length)delete notes[nk]; save(LS.notes,notes); renderAll()});
+  map.setView([s.lat,s.lon],Math.max(map.getZoom(),10));
+}
+function addNote(key){const v=prompt('Note:'); if(v&&v.trim()){(notes[key]=notes[key]||[]).push({ts:Date.now(),text:v.trim()});save(LS.notes,notes);renderAll()}}
+
+/* =============================================================
+   ADD-TRIAL MODAL
+   ============================================================= */
+let draftSites=[];
+function knownSites(){
+  const m=new Map();
+  for(const t of allTrials())for(const s of t.sites)if(s.lat!=null)m.set(siteKey(s.name,s.city),s);
+  return m;
+}
+function openModal(){
+  $('mGroup').innerHTML=GROUPS.map(g=>'<option value="'+g.id+'">'+esc(g.label)+'</option>').join('');
+  $('mStatus').innerHTML=Object.entries(STATUS).map(([k,v])=>'<option value="'+k+'">'+v.label+'</option>').join('');
+  $('siteList').innerHTML=[...knownSites().values()].map(s=>'<option value="'+esc(s.name)+'">'+esc(s.city)+'</option>').join('');
+  ['mTitleIn','mNct','mSponsor','mDrug','mNotes','mSiteName','mSiteCity','mSiteLat','mSiteLon'].forEach(i=>$(i).value='');
+  $('mPhase').value=''; draftSites=[]; renderDraftSites(); $('modal').classList.add('open');
+}
+function renderDraftSites(){
+  $('mSites').innerHTML=draftSites.map((s,i)=>'<div class="sitechip"><span>'+esc(s.name)+' — '+esc(s.city)+' ('+s.lat.toFixed(3)+', '+s.lon.toFixed(3)+')</span><button class="link" data-i="'+i+'">remove</button></div>').join('');
+  $('mSites').querySelectorAll('button').forEach(b=>b.onclick=()=>{draftSites.splice(+b.dataset.i,1);renderDraftSites()});
+}
+$('mSiteName').addEventListener('change',()=>{       // autofill from a known center
+  const hit=[...knownSites().values()].find(s=>s.name===$('mSiteName').value);
+  if(hit){$('mSiteCity').value=hit.city;$('mSiteCountry').value=hit.country;$('mSiteLat').value=hit.lat;$('mSiteLon').value=hit.lon}
+});
+$('btnPick').onclick=()=>{pickMode=true;document.body.classList.add('picking');$('modal').classList.remove('open');toast('Click on the map to set the site location')};
+$('btnAddSite').onclick=()=>{
+  const name=$('mSiteName').value.trim(), city=$('mSiteCity').value.trim(), lat=parseFloat($('mSiteLat').value), lon=parseFloat($('mSiteLon').value);
+  if(!name||isNaN(lat)||isNaN(lon)){toast('Site needs a name and coordinates (or pick an existing center)');return}
+  draftSites.push({name,city,country:$('mSiteCountry').value,lat,lon,status:null,approx:false});
+  ['mSiteName','mSiteCity','mSiteLat','mSiteLon'].forEach(i=>$(i).value=''); renderDraftSites();
+};
+$('mCancel').onclick=()=>$('modal').classList.remove('open');
+$('mSave').onclick=()=>{
+  const title=$('mTitleIn').value.trim(); if(!title){toast('Title is required');return}
+  if(!draftSites.length){toast('Add at least one site');return}
+  const st=$('mStatus').value, raw={rec:'RECRUITING',upc:'NOT_YET_RECRUITING',ong:'ACTIVE_NOT_RECRUITING',stp:'TERMINATED',cmp:'COMPLETED',unk:'UNKNOWN'}[st];
+  manual.push({id:$('mNct').value.trim()||('MANUAL-'+Date.now().toString(36)),source:'manual',manual:true,title,sponsor:$('mSponsor').value.trim(),phase:$('mPhase').value,
+    overall:raw,conditions:[groupById($('mGroup').value).label],interventions:$('mDrug').value.trim()?[$('mDrug').value.trim()]:[],notes:$('mNotes').value.trim(),
+    groups:[$('mGroup').value],sites:draftSites.slice(),created:new Date().toISOString()});
+  save(LS.manual,manual);
+  if(!ui.groups.includes($('mGroup').value))ui.groups.push($('mGroup').value);
+  if(!ui.status.includes(st))ui.status.push(st);
+  persist(); $('modal').classList.remove('open'); renderAll(); toast('Trial added');
+};
+
+/* =============================================================
+   EXPORT / IMPORT (manual trials + notes)
+   ============================================================= */
+$('btnExport').onclick=()=>{
+  const blob=new Blob([JSON.stringify({version:1,exported:new Date().toISOString(),manual,notes},null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='iberia-trials-notes-'+new Date().toISOString().slice(0,10)+'.json'; a.click();
+};
+$('btnImport').onclick=()=>$('fileImport').click();
+$('fileImport').onchange=async e=>{
+  try{
+    const j=JSON.parse(await e.target.files[0].text());
+    const ids=new Set(manual.map(t=>t.id)); (j.manual||[]).forEach(t=>{if(!ids.has(t.id))manual.push(t)});
+    for(const [k,v] of Object.entries(j.notes||{})){const have=new Set((notes[k]||[]).map(n=>n.ts+n.text)); notes[k]=(notes[k]||[]).concat(v.filter(n=>!have.has(n.ts+n.text)))}
+    save(LS.manual,manual);save(LS.notes,notes);renderAll();toast('Imported');
+  }catch(err){toast('Invalid file')}
+  e.target.value='';
+};
+
+/* =============================================================
+   WIRING
+   ============================================================= */
+$('btnRefresh').onclick=refresh; $('btnAdd').onclick=openModal;
+$('fCountry').onchange=e=>{ui.country=e.target.value;persist();renderAll()};
+$('fArgx').onchange=e=>{ui.argx=e.target.checked;persist();renderAll()};
+$('fManual').onchange=e=>{ui.manual=e.target.checked;persist();renderAll()};
+$('fText').oninput=e=>{ui.text=e.target.value;persist();renderAll()};
+renderAll();
+if(!cache.fetchedAt)refresh();      // first visit: pull data automatically
+</script>
+</body>
+</html>
