@@ -47,3 +47,13 @@ indications, active centers and centers *shared with argenx*), and a mechanism �
 
 Sponsor roll-ups (`SPONSOR_PARENTS`) and drug/mechanism recognition (`DRUGS`) are curated lists at the top of the script in `index.html`; anything not listed shows as an unfamiliar sponsor name or “unclassified”.
 About two thirds of trials currently have a recognised drug.
+
+## Automatic geocoding
+
+Sites that the registries only place at city level (or not at all) are looked up on OpenStreetMap Nominatim by the nightly job (`applyGeocodes` in `scripts/snapshot.mjs`).
+Results, including misses, are cached in `data/geocache.json`, so each site is queried once (misses are retried after 45 days); at most 150 requests are made per run (1 per ~1.1 s).
+Placeholder names ("Research Site"…) are never geocoded. A match is accepted only if it is a hospital/clinic/university-type result inside Spain or Portugal and within 40 km of the known city.
+
+- Matches on the site's own name are treated as exact (`geo: "osm"`).
+- Matches on a name derived from it (e.g. "Hospital São João" for "Unidade Local de Saúde de São João") are only **suggestions** (`geo: "osm-guess"`): the pin moves to the match but stays flagged for verification.
+- Manual corrections made in the app always win over automatic ones.

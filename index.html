@@ -357,6 +357,9 @@ async function refresh(){
     btn.textContent='⟳ Refreshing… '+(++done)+'/'+jobs.length;
   }));
   const trials=[...byId.values()].filter(t=>t.sites.length).concat(cache.trials.filter(t=>t.source==='ctis'));   // CTIS entries come from the nightly snapshot
+  // keep automatic geocodes from the nightly snapshot for sites the registry only places at city level
+  const geoMap=new Map(); for(const t of cache.trials)for(const x of t.sites)if(x.geo)geoMap.set(siteKey(x.name,x.city),x);
+  for(const t of trials)for(const x of t.sites)if(x.approx||x.lat==null){const g=geoMap.get(siteKey(x.name,x.city)); if(g){x.lat=g.lat;x.lon=g.lon;x.approx=g.approx;x.geo=g.geo;x.geoQ=g.geoQ}}
   if(trials.length||!errors.length){cache={fetchedAt:new Date().toISOString(),trials};save(LS.cache,cache)}
   if(errors.length){$('err').hidden=false;$('err').textContent='Some requests failed: '+[...new Set(errors)].slice(0,3).join(' · ')+(trials.length?' (partial data kept)':' (previous data kept)')}
   btn.disabled=false; btn.textContent='⟳ Refresh from ClinicalTrials.gov';
@@ -435,16 +438,16 @@ function resolve(s){                         // apply manual corrections to one 
   const ov=over[s.key], pinned=!!(ov&&ov.lat!=null);
   const city=ov?.city||s.city, name=ov?.name||s.name;
   return {key:ov?.name?siteKey(ov.name,city):s.key, name, city, lat:pinned?ov.lat:s.lat, lon:pinned?ov.lon:s.lon,
-          approx:pinned?false:s.approx, pinned, named:!s.generic||!!ov?.name};
+          approx:pinned?false:s.approx, pinned, named:!s.generic||!!ov?.name, geo:pinned?null:s.geo, geoQ:s.geoQ};
 }
 function siteIndex(rows,includeUnmapped){    // group rows by physical center
   const m=new Map();
   for(const {t,sites} of rows)for(const s of sites){
     const r=resolve(s); if(r.lat==null&&!includeUnmapped)continue;
     let g=m.get(r.key);
-    if(!g){g={key:r.key,name:r.name,city:r.city,country:s.country,lat:r.lat,lon:r.lon,approx:r.approx,named:false,exact:false,srcKeys:new Set(),regName:s.name,items:[]};m.set(r.key,g)}
+    if(!g){g={key:r.key,name:r.name,city:r.city,country:s.country,lat:r.lat,lon:r.lon,approx:r.approx,named:false,exact:false,srcKeys:new Set(),regName:s.name,geo:null,geoQ:'',pinned:false,items:[]};m.set(r.key,g)}
     else if(g.lat==null||(g.approx&&!r.approx&&r.lat!=null)){g.lat=r.lat;g.lon=r.lon;g.approx=r.approx}
-    g.srcKeys.add(s.key); if(r.named)g.named=true;
+    g.srcKeys.add(s.key); if(r.named)g.named=true; if(r.pinned)g.pinned=true; if(r.geo&&!g.geo){g.geo=r.geo;g.geoQ=r.geoQ}
     if(r.pinned||(!s.generic&&!r.approx&&r.lat!=null))g.exact=true;
     const cat=effCat(t,s), have=g.items.find(i=>i.t.id===t.id);
     if(have){if(STATUS[cat].rank>STATUS[have.cat].rank)have.cat=cat}
@@ -560,7 +563,7 @@ function openSite(key){selSite=key;renderAll()}
 function renderSite(s){
   const det=$('detail'), nk='site:'+s.key, ns=notes[nk]||[];
   det.innerHTML='<button class="small" id="back">← All trials</button><h2>'+esc(s.name)+'</h2><div class="m" style="color:var(--muted)">'+esc(s.city)+', '+esc(s.country)+
-    (s.lat==null?' · <i>no coordinates</i>':s.approx?' · <i>approximate location (city centre)</i>':'')+'</div>'+
+    (s.pinned?' · <i>location set manually</i>':s.lat==null?' · <i>no coordinates</i>':s.geo==='osm'?' · <i>located automatically on OpenStreetMap (“'+esc(s.geoQ)+'”)</i>':s.geo==='osm-guess'?' · <i>suggested location (OpenStreetMap match for “'+esc(s.geoQ)+'”) — please verify</i>':s.approx?' · <i>approximate location (city centre)</i>':'')+'</div>'+
     '<div style="margin:8px 0">'+(s.needsName?'<span class="badge warnb">name not in registry</span>':'')+(s.needsPin?'<span class="badge warnb">exact location not set</span>':'')+
     '<button class="small" id="editSite">✎ '+(s.needsName||s.needsPin?'Name / pinpoint':'Edit center')+'</button></div>'+
     '<h3 style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:14px 0 0">Trials at this site (all statuses)</h3>';

@@ -204,6 +204,95 @@ async function buildCtis(ctgov) {
   return out.sort((p,q) => p.id.localeCompare(q.id));
 }
 
+
+/* ------------------------------------------------------------------
+   Geocoding of approximate / missing site locations (OpenStreetMap Nominatim)
+   - only named hospitals (placeholder names like "Research Site" are skipped)
+   - every result (also failures) is cached in data/geocache.json, so each site is looked up once
+   - polite: 1 request per ~1.1 s, identifying User-Agent, capped per run
+   - matches on the site's own (cleaned) name are treated as exact; matches on a name derived from it (e.g. "Hospital X" for a Portuguese local health unit) are only suggestions and stay flagged as approximate
+   - a match is accepted only if it is a facility-type result inside Spain/Portugal and near the expected city
+   ------------------------------------------------------------------ */
+const GENERIC_RE=/^\(facility not listed\)|^(research|clinical study|cinical study|study|trial|clinical trial|investigator|investigative|local institution|local)\s+(site|center|centre|institution|location)\b|investigat(or|ive|ional)s?\s+site|\b(trial|study)\s+site\b|\bsite in\b|\bsite\s*(no\.?|#|nº)?\s*\d+\b|^site\b/i;  // mirrors index.html
+const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
+const GEO_UA = 'iberia-clinical-trials-tracker/1.0 (open-source research tool; github pages project)';
+const GEO_MAX_PER_RUN = 150, GEO_RETRY_DAYS = 45;
+const BBOX = {Spain:[27,44.2,-18.5,4.6], Portugal:[32,42.3,-31.5,-6]};      // [latMin,latMax,lonMin,lonMax]
+const FACILITY = /^(hospital|clinic|doctors|university|college|healthcare|medical_centre|centre|dentist|research_institute|institute)$/i;
+const km = (a,b,c,d) => { const R=6371, r=x=>x*Math.PI/180, dl=r(c-a), dn=r(d-b); const h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const geoKey = (s) => [strip(s.name), strip(s.city), s.country].join('|');
+
+function geoQueries(s) {
+  const city = s.city || '', out = [], guesses = new Set();
+  const clean = x => x.replace(/\s+/g, ' ').replace(/^[\s,.\-]+|[\s,.\-]+$/g, '');
+  const legal = x => clean(x.replace(/\b(e\.?p\.?e\.?|s\.?l\.?|s\.?a\.?|s\.?l\.?u\.?|consorcio|consorci|asociaci[oó]n?|associacao|associa[cç][aã]o)\b\.?/ig, ' ')
+                           .replace(/\b(fundaci[oó]n?|fundacio)\s+(para la investigaci[oó]n biom[eé]dica|per a la investigaci[oó]).*? del?\s+/ig, ' ')
+                           .replace(/^el\s+/i, ''));
+  const name = clean(String(s.name)), base = legal(name);
+  if (name.length <= 100) out.push(name + ', ' + city);
+  if (base !== name && base.length <= 100) out.push(base + ', ' + city);
+  // Portuguese local health units / hospital centres are named after their main hospital
+  const uls = base.match(/^unidade local de sa[uú]de (?:de |do |da |dos |das )?(.+)$/i) || base.match(/^centro hospitalar (?:de |do |da |dos |das |universit[aá]rio )?(.+)$/i);
+  if (uls) { const x = uls[1].replace(/[\/].*$/, '').trim(); for (const q of ['Hospital ' + x + ', ' + city, 'Hospital de ' + x + ', ' + city]) { out.push(q); guesses.add(q); } }
+  // Galician / Basque / Catalan complexes: try the part that names the hospital
+  for (const p of name.split(/[,;()\-–]| - /).map(clean).filter(Boolean))
+    if (/hospital|hospitalar|cl[ií]nic|centro m[eé]dico|universit|instituto|institut|policl|complexo|complejo/i.test(p) && p.length <= 90 && p !== name) { const q = legal(p) + ', ' + city; out.push(q); guesses.add(q); }
+  return [...new Set(out.map(x => x.replace(/,\s*$/, '')))].slice(0, 4).map(q => ({q, guess: guesses.has(q)}));
+}
+async function nominatim(q, country) {
+  const p = new URLSearchParams({format:'jsonv2', limit:'3', countrycodes: country === 'Portugal' ? 'pt' : 'es', q});
+  const r = await fetch(NOMINATIM + '?' + p, {headers:{'User-Agent':GEO_UA, 'Accept-Language':'es,pt,en'}});
+  if (r.status === 429 || r.status >= 500) throw Object.assign(new Error('Nominatim HTTP ' + r.status), {stop:true});
+  if (!r.ok) throw new Error('Nominatim HTTP ' + r.status);
+  return r.json();
+}
+function acceptable(res, s) {
+  const bb = BBOX[s.country]; if (!bb) return null;
+  for (const x of res) {
+    const lat = +x.lat, lon = +x.lon;
+    if (!(lat >= bb[0] && lat <= bb[1] && lon >= bb[2] && lon <= bb[3])) continue;
+    if (!(/^(amenity|healthcare|building|office|education)$/.test(x.category) || FACILITY.test(x.type))) continue;
+    if (s.lat != null && km(lat, lon, s.lat, s.lon) > 40) continue;            // must be near the city we already know
+    return {lat:+lat.toFixed(5), lon:+lon.toFixed(5), osm:x.category + '/' + x.type};
+  }
+  return null;
+}
+async function applyGeocodes(trials) {
+  const cache = await readJson('data/geocache.json', {});
+  const todo = new Map();
+  for (const t of trials) for (const s of t.sites) {
+    if ((s.lat != null && !s.approx) || GENERIC_RE.test(String(s.name).trim()) || !s.city) continue;
+    const k = geoKey(s), c = cache[k];
+    if (c && (c.ok || Date.now() - Date.parse(c.t) < GEO_RETRY_DAYS * 864e5)) continue;
+    if (!todo.has(k)) todo.set(k, s);
+  }
+  let used = 0, found = 0, stopped = false;
+  for (const [k, s] of todo) {
+    if (stopped || used >= GEO_MAX_PER_RUN) break;
+    let hit = null;
+    try {
+      for (const {q, guess} of geoQueries(s)) {
+        await sleep(1100); used++;
+        hit = acceptable(await nominatim(q, s.country), s);
+        if (hit) { hit.q = q; hit.guess = guess; break; }
+      }
+    } catch (e) { console.warn('Geocoding stopped: ' + e.message); if (e.stop) stopped = true; continue; }
+    cache[k] = hit ? {ok:true, ...hit, t:new Date().toISOString()} : {ok:false, t:new Date().toISOString()};
+    if (hit) found++;
+  }
+  console.log(`Geocoding: ${todo.size} site(s) pending, ${used} request(s), ${found} located`);
+  let applied = 0;
+  for (const t of trials) for (const s of t.sites) {
+    if ((s.lat != null && !s.approx) || GENERIC_RE.test(String(s.name).trim())) continue;
+    const c = cache[geoKey(s)];
+    if (c?.ok) { s.lat = c.lat; s.lon = c.lon; s.geoQ = c.q; if (c.guess) { s.approx = true; s.geo = 'osm-guess'; } else { s.approx = false; s.geo = 'osm'; } applied++; }
+  }
+  const sorted = Object.fromEntries(Object.entries(cache).sort(([a],[b]) => a.localeCompare(b)));
+  await writeFile('data/geocache.json', JSON.stringify(sorted, null, 0).replace(/\},"/g, '},\n"') + '\n');
+  console.log(`Geocoded locations applied to ${applied} site entries`);
+}
+
 function diff(oldT, newT, date) {
   const ev = [], om = new Map(oldT.map(t => [t.id, t])), nm = new Map(newT.map(t => [t.id, t]));
   const base = t => ({date, id:t.id, title:t.title, groups:t.groups, sponsor:t.sponsor});
@@ -237,6 +326,8 @@ catch (e) {
   ctisTrials = (prev?.trials || []).filter(t => t.source === 'ctis');
 }
 const trials = [...ctgov, ...ctisTrials].sort((a,b) => a.id.localeCompare(b.id));
+await mkdir('data', { recursive: true });
+try { await applyGeocodes(trials); } catch (e) { console.warn('Geocoding skipped: ' + e.message); }
 if (prev?.trials?.length && trials.length < prev.trials.length * 0.7) {
   console.error(`Refusing to overwrite: ${trials.length} trials vs ${prev.trials.length} previously (>30% drop).`);
   process.exit(1);
