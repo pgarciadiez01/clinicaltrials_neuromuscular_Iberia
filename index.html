@@ -75,6 +75,16 @@ label.chk{display:flex;gap:6px;align-items:center;font-size:13px}
 .f>span{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
 .sitechip{display:flex;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:7px;padding:5px 8px;margin:4px 0;font-size:13px}
 body.picking #map{cursor:crosshair}
+.pin.warn{border:2px dashed #ff7a00;box-shadow:0 0 0 2px #fff,0 1px 4px #0006}
+.warnb{background:#fff1e0;color:#a14a00;border:1px solid #ffc88a}
+table.ct{width:100%;border-collapse:collapse;font-size:13px}
+table.ct th{position:sticky;top:0;background:#fff;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap}
+table.ct td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.ct tr:hover td{background:#fafafc}
+.gtag{display:inline-block;background:#eef0f4;border-radius:5px;padding:0 6px;margin:0 3px 2px 0;font-size:11.5px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg span{padding:4px 11px;cursor:pointer;font-size:12.5px;background:#fff}
+.seg span.on{background:var(--accent);color:#fff}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1c2430;color:#fff;padding:8px 14px;border-radius:8px;z-index:3000;display:none}
 @media (max-width:820px){main{grid-template-columns:1fr;grid-template-rows:50% 50%}aside{order:2;border-right:0}.legend{left:10px}}
 </style>
@@ -86,6 +96,7 @@ body.picking #map{cursor:crosshair}
   <span class="sp"></span>
   <span class="sub" id="updated">Never refreshed</span>
   <button id="btnRefresh" class="primary">⟳ Refresh from ClinicalTrials.gov</button>
+  <button id="btnCenters">Centers</button>
   <button id="btnChanges">What changed <span id="chgN" class="badge argx" hidden></span></button>
   <button id="btnAdd">＋ Add trial</button>
   <button id="btnExport">Export</button>
@@ -100,6 +111,8 @@ body.picking #map{cursor:crosshair}
       <div class="chips" id="fGroups"></div>
     </div>
     <div class="sec">
+      <h3>Map view</h3>
+      <div class="seg" id="fMode" style="margin-bottom:10px"></div>
       <h3>Status</h3>
       <div class="chips" id="fStatus"></div>
     </div>
@@ -152,6 +165,27 @@ body.picking #map{cursor:crosshair}
   <span class="sub" id="chgInfo" style="color:var(--muted);font-size:12px"></span></div>
   <div id="chgList"></div>
 </div></div>
+<div class="modal-bg" id="ctrModal"><div class="modal" style="max-width:1050px">
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">Center experience</h2><button id="ctrClose">Close</button></div>
+  <p class="sub" style="color:var(--muted);font-size:12.5px;margin:6px 0">Distinct trials per center, all statuses (completed and stopped included). “Selected indications” follows the Indication chips on the left; country, argenx and search filters also apply.</p>
+  <div class="row" style="flex-wrap:wrap;margin:8px 0">
+    <select id="cHas" style="width:auto"></select><select id="cLacks" style="width:auto"></select>
+    <select id="cSort" style="width:auto"><option value="total">Sort: trials (selected)</option><option value="rec">Sort: recruiting now</option><option value="argx">Sort: argenx trials</option><option value="breadth">Sort: indications covered</option><option value="name">Sort: name</option></select>
+    <label class="chk"><input type="checkbox" id="cAttn"> only centers to complete (name / exact pin)</label>
+    <input type="search" id="cText" placeholder="Filter by name or city…" style="width:200px">
+  </div>
+  <div id="cInfo" class="sub" style="color:var(--muted);font-size:12.5px;margin-bottom:6px"></div>
+  <div style="max-height:62vh;overflow:auto"><table class="ct"><thead><tr><th>Center</th><th>Trials</th><th>By indication</th><th>Recruiting</th><th>argenx</th><th>Data quality</th><th></th></tr></thead><tbody id="cBody"></tbody></table></div>
+</div></div>
+<div class="modal-bg" id="editModal"><div class="modal" style="max-width:520px">
+  <h2>Name &amp; pinpoint center</h2>
+  <p class="sub" style="color:var(--muted);font-size:12.5px;margin:0 0 6px" id="eHint"></p>
+  <div class="f"><span>Center name (choose an existing center to merge with it)</span><input type="text" id="eName" list="siteList"></div>
+  <div class="grid2"><div class="f"><span>City</span><input type="text" id="eCity"></div><div class="f"><span>Registry says</span><input type="text" id="eReg" disabled></div></div>
+  <div class="grid2"><div class="f"><span>Latitude</span><input type="number" step="any" id="eLat"></div><div class="f"><span>Longitude</span><input type="number" step="any" id="eLon"></div></div>
+  <div class="row" style="margin-top:6px"><button class="small" id="ePick">📍 Pick exact location on map</button><span class="sub" style="color:var(--muted);font-size:12px">Zoom in first for accuracy</span></div>
+  <div class="row" style="justify-content:space-between;margin-top:14px"><button id="eReset">Reset to registry data</button><span class="row"><button id="eCancel">Cancel</button><button class="primary" id="eSave">Save</button></span></div>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -196,13 +230,15 @@ const CITY_XY = {madrid:[40.4168,-3.7038],barcelona:[41.3874,2.1686],valencia:[3
 /* =============================================================
    STATE + STORAGE
    ============================================================= */
-const LS = {cache:'itt.v1.cache', manual:'itt.v1.manual', notes:'itt.v1.notes', ui:'itt.v1.ui'};
+const LS = {cache:'itt.v1.cache', manual:'itt.v1.manual', notes:'itt.v1.notes', ui:'itt.v1.ui', over:'itt.v1.overrides'};
 function load(k,def){try{const v=localStorage.getItem(k);return v?JSON.parse(v):def}catch(e){return def}}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Could not save to browser storage')}}
 let cache  = load(LS.cache,  {fetchedAt:null, trials:[]});   // API trials (normalized)
 let manual = load(LS.manual, []);                            // manual trials (same shape, manual:true)
 let notes  = load(LS.notes,  {});                            // key: "site:<siteKey>" or "trial:<id>" -> [{ts,text}]
 let ui     = load(LS.ui,     {groups:GROUPS.filter(g=>g.core).map(g=>g.id), status:['rec','upc','ong','stp'], country:'', argx:false, manual:false, text:''});
+let over   = load(LS.over,   {});                            // registry site key -> {name,city,lat,lon} manual corrections
+if(!ui.mapMode)ui.mapMode='status';
 let selTrial = null, selSite = null;
 
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -291,13 +327,13 @@ function effCat(t,s){                       // effective status category of a si
   if((o==='rec'||o==='upc')&&s.status&&RAW2CAT[s.status])return RAW2CAT[s.status];
   return o;
 }
-function filtered(){
+function filtered(o={}){
   const q=ui.text.trim().toLowerCase(), res=[];
   for(const t of allTrials()){
-    if(!t.groups.some(g=>ui.groups.includes(g)))continue;
+    if(!o.allGroups&&!t.groups.some(g=>ui.groups.includes(g)))continue;
     if(ui.argx&&!isArgx(t))continue;
     if(ui.manual&&!t.manual)continue;
-    const sites=t.sites.filter(s=>(!ui.country||s.country===ui.country)&&ui.status.includes(effCat(t,s)));
+    const sites=t.sites.filter(s=>(!ui.country||s.country===ui.country)&&(o.ignoreStatus||ui.status.includes(effCat(t,s))));
     if(!sites.length)continue;
     if(q){const hay=[t.id,t.title,t.sponsor,(t.interventions||[]).join(' '),...sites.map(s=>s.name+' '+s.city)].join(' ').toLowerCase();
           if(!hay.includes(q))continue;}
@@ -314,30 +350,80 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,att
 const cluster=L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:38,
   iconCreateFunction:c=>{const n=c.getChildCount();return L.divIcon({html:'<div class="cl" style="width:34px;height:34px">'+n+'</div>',className:'',iconSize:[34,34]})}});
 map.addLayer(cluster);
-let pickMode=false;
-map.on('click',e=>{ if(!pickMode)return;
-  $('mSiteLat').value=e.latlng.lat.toFixed(5); $('mSiteLon').value=e.latlng.lng.toFixed(5);
-  pickMode=false; document.body.classList.remove('picking'); $('modal').classList.add('open'); });
+let pickCb=null;
+map.on('click',e=>{ if(!pickCb)return; const cb=pickCb; pickCb=null; document.body.classList.remove('picking'); cb(e.latlng); });
+function pickOnMap(cb,msg){pickCb=cb;document.body.classList.add('picking');toast(msg||'Click on the map to set the location')}
 
-function siteIndex(rows){                    // group filtered rows by physical site
+/* ---- center identity: placeholder names ("Research Site", "Novartis Investigative Site"…) are separate, unidentified centers ---- */
+const GENERIC_RE=/^\(facility not listed\)|^(research|clinical study|cinical study|study|trial|clinical trial|investigator|investigative|local institution|local)\s+(site|center|centre|institution|location)\b|investigat(or|ive|ional)s?\s+site|\b(trial|study)\s+site\b|\bsite in\b|\bsite\s*(no\.?|#|nº)?\s*\d+\b|^site\b/i;
+function prepareKeys(){
+  for(const t of allTrials()){
+    const occ={};
+    for(const s of t.sites){
+      s.generic=GENERIC_RE.test(String(s.name||'').trim());
+      if(s.generic){const b=t.id+'|'+String(s.city||'').toLowerCase().trim(); occ[b]=(occ[b]||0)+1; s.key='anon:'+b+'|'+occ[b]}
+      else s.key=siteKey(s.name,s.city);
+    }
+  }
+}
+function resolve(s){                         // apply manual corrections to one registry site
+  const ov=over[s.key], pinned=!!(ov&&ov.lat!=null);
+  const city=ov?.city||s.city, name=ov?.name||s.name;
+  return {key:ov?.name?siteKey(ov.name,city):s.key, name, city, lat:pinned?ov.lat:s.lat, lon:pinned?ov.lon:s.lon,
+          approx:pinned?false:s.approx, pinned, named:!s.generic||!!ov?.name};
+}
+function siteIndex(rows,includeUnmapped){    // group rows by physical center
   const m=new Map();
   for(const {t,sites} of rows)for(const s of sites){
-    if(s.lat==null)continue;
-    const k=siteKey(s.name,s.city);
-    if(!m.has(k))m.set(k,{key:k,name:s.name,city:s.city,country:s.country,lat:s.lat,lon:s.lon,approx:s.approx,items:[]});
-    m.get(k).items.push({t,cat:effCat(t,s)});
+    const r=resolve(s); if(r.lat==null&&!includeUnmapped)continue;
+    let g=m.get(r.key);
+    if(!g){g={key:r.key,name:r.name,city:r.city,country:s.country,lat:r.lat,lon:r.lon,approx:r.approx,named:false,exact:false,srcKeys:new Set(),regName:s.name,items:[]};m.set(r.key,g)}
+    else if(g.lat==null||(g.approx&&!r.approx&&r.lat!=null)){g.lat=r.lat;g.lon=r.lon;g.approx=r.approx}
+    g.srcKeys.add(s.key); if(r.named)g.named=true;
+    if(r.pinned||(!s.generic&&!r.approx&&r.lat!=null))g.exact=true;
+    const cat=effCat(t,s), have=g.items.find(i=>i.t.id===t.id);
+    if(have){if(STATUS[cat].rank>STATUS[have.cat].rank)have.cat=cat}
+    else g.items.push({t,cat});
+  }
+  for(const g of m.values()){g.needsName=!g.named; g.needsPin=g.lat==null||!g.exact}
+  return m;
+}
+/* experience: all statuses, every indication (so gaps can be computed), country/argenx/search filters applied */
+function centers(){
+  const m=siteIndex(filtered({ignoreStatus:true,allGroups:true}),true);
+  for(const g of m.values()){
+    g.byGroup={}; g.nSel=0; g.rec=0; g.argx=0;
+    for(const {t,cat} of g.items){
+      t.groups.forEach(x=>g.byGroup[x]=(g.byGroup[x]||0)+1);
+      if(t.groups.some(x=>ui.groups.includes(x))){g.nSel++; if(cat==='rec')g.rec++; if(isArgx(t))g.argx++}
+    }
+    g.breadth=Object.keys(g.byGroup).length;
   }
   return m;
 }
+const EXP_BUCKETS=[[1,'#c9b8e0','1 trial'],[2,'#9b78c9','2–3'],[4,'#6d3fa0','4–6'],[7,'#3d1466','7+']];
+const expColor=n=>EXP_BUCKETS.filter(b=>n>=b[0]).pop()[1];
 function renderMap(rows){
   cluster.clearLayers();
+  if(ui.mapMode==='exp'){
+    const cs=centers(); let n=0;
+    for(const c of cs.values()){
+      if(c.lat==null||!c.nSel)continue; n++;
+      const z=Math.min(34,22+c.nSel*2), warn=(c.needsName||c.needsPin);
+      const icon=L.divIcon({className:'',iconSize:[z,z],html:'<div class="pin'+(warn?' warn':'')+'" style="width:'+z+'px;height:'+z+'px;background:'+expColor(c.nSel)+'">'+c.nSel+'</div>'});
+      const m=L.marker([c.lat,c.lon],{icon,title:c.name});
+      m.bindTooltip(esc(c.name)+(c.city?' — '+esc(c.city):'')+' · '+c.nSel+' trial(s), '+c.rec+' recruiting'+(warn?' · ⚠ needs name/pin':''));
+      m.on('click',()=>openSite(c.key)); cluster.addLayer(m);
+    }
+    return {size:n,has:k=>cs.has(k)&&cs.get(k).lat!=null,get:k=>cs.get(k)};
+  }
   const idx=siteIndex(rows);
   for(const s of idx.values()){
     const best=s.items.reduce((a,b)=>STATUS[b.cat].rank>STATUS[a.cat].rank?b:a).cat;
-    const hl=selTrial&&s.items.some(i=>i.t.id===selTrial);
-    const icon=L.divIcon({className:'',iconSize:[26,26],html:'<div class="pin'+(hl?' hl':'')+'" style="background:'+STATUS[best].color+'">'+s.items.length+'</div>'});
+    const hl=selTrial&&s.items.some(i=>i.t.id===selTrial), warn=(s.needsName||s.needsPin);
+    const icon=L.divIcon({className:'',iconSize:[26,26],html:'<div class="pin'+(hl?' hl':'')+(warn?' warn':'')+'" style="background:'+STATUS[best].color+'">'+s.items.length+'</div>'});
     const m=L.marker([s.lat,s.lon],{icon,title:s.name});
-    m.bindTooltip(esc(s.name)+(s.city?' — '+esc(s.city):'')+' · '+s.items.length+' trial(s)');
+    m.bindTooltip(esc(s.name)+(s.city?' — '+esc(s.city):'')+' · '+s.items.length+' trial(s)'+(warn?' · ⚠ needs name/exact pin':''));
     m.on('click',()=>openSite(s.key));
     cluster.addLayer(m);
   }
@@ -363,7 +449,11 @@ function renderFilters(){
   const fs=$('fStatus'); fs.innerHTML='';
   Object.entries(STATUS).forEach(([k,v])=>fs.append(chip(v.label,ui.status.includes(k),v.color,null,()=>{toggle(ui.status,k);persist();renderAll()})));
   $('fCountry').value=ui.country; $('fArgx').checked=ui.argx; $('fManual').checked=ui.manual; $('fText').value=ui.text;
-  $('legend').innerHTML=Object.values(STATUS).map(v=>'<span><i style="background:'+v.color+'"></i>'+v.label+'</span>').join('')+'<span style="color:#667085">· pin number = trials at site (colour = most active status)</span>';
+  $('fStatus').style.opacity=ui.mapMode==='exp'?.4:1; $('fStatus').title=ui.mapMode==='exp'?'Status filter is ignored in Experience view (all statuses are counted)':'';
+  const fm=$('fMode'); fm.innerHTML='';
+  [['status','Status'],['exp','Experience']].forEach(([k,l])=>{const e=document.createElement('span'); e.textContent=l; e.className=ui.mapMode===k?'on':''; e.onclick=()=>{ui.mapMode=k;persist();renderAll()}; fm.append(e)});
+  if(ui.mapMode==='exp')$('legend').innerHTML='<b>Trials per center</b>'+EXP_BUCKETS.map(b=>'<span><i style="background:'+b[1]+'"></i>'+b[2]+'</span>').join('')+'<span style="color:#667085">· all statuses · <span class="pin warn" style="width:14px;height:14px;display:inline-block;background:#fff;border:2px dashed #ff7a00"></span> = name or exact location to complete</span>';
+  else $('legend').innerHTML=Object.values(STATUS).map(v=>'<span><i style="background:'+v.color+'"></i>'+v.label+'</span>').join('')+'<span style="color:#667085">· pin number = trials at site (colour = most active status) · dashed orange = name or exact location to complete</span>';
 }
 function persist(){save(LS.ui,ui)}
 
@@ -381,15 +471,17 @@ function trialCard(t,sites){
 function fitTrial(t,sites){const pts=sites.filter(s=>s.lat!=null).map(s=>[s.lat,s.lon]); if(pts.length)map.fitBounds(pts,{padding:[60,60],maxZoom:9})}
 
 function renderAll(){
+  prepareKeys();
   renderFilters();
   const rows=filtered();
   const idx=renderMap(rows);
   $('sTrials').textContent=rows.length; $('sSites').textContent=idx.size;
   $('updated').textContent=cache.fetchedAt?'Registry data: '+new Date(cache.fetchedAt).toLocaleString()+(cache.fromSnapshot?' (nightly snapshot)':' (live)'):'Never refreshed — press Refresh';
-  const un=rows.reduce((n,r)=>n+r.sites.filter(x=>x.lat==null).length,0); $('sUnmapped').textContent=un?un+' not mappable':'';
+  const un=rows.reduce((n,r)=>n+r.sites.filter(x=>resolve(x).lat==null).length,0); $('sUnmapped').textContent=un?un+' not mappable':'';
   $('sNotes').textContent=Object.keys(notes).length?Object.keys(notes).length+' with notes':'';
   const list=$('list'), det=$('detail');
-  if(selSite&&idx.has(selSite)){list.hidden=true;det.hidden=false;renderSite(idx.get(selSite));return}
+  const full=selSite?siteIndex(filtered({ignoreStatus:true}),true):null;
+  if(selSite&&full.has(selSite)){list.hidden=true;det.hidden=false;renderSite(full.get(selSite));return}
   selSite=null; det.hidden=true; list.hidden=false; list.innerHTML='';
   if(!rows.length){list.innerHTML='<div class="empty">'+(cache.trials.length||manual.length?'No trials match the filters.':'No data yet. Press <b>Refresh from ClinicalTrials.gov</b> to download trials for Spain and Portugal.')+'</div>';return}
   rows.sort((a,b)=>STATUS[RAW2CAT[b.t.overall]||'unk'].rank-STATUS[RAW2CAT[a.t.overall]||'unk'].rank);
@@ -401,8 +493,10 @@ function openSite(key){selSite=key;renderAll()}
 function renderSite(s){
   const det=$('detail'), nk='site:'+s.key, ns=notes[nk]||[];
   det.innerHTML='<button class="small" id="back">← All trials</button><h2>'+esc(s.name)+'</h2><div class="m" style="color:var(--muted)">'+esc(s.city)+', '+esc(s.country)+
-    (s.approx?' · <i>approximate location (city centre)</i>':'')+'</div>'+
-    '<h3 style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:14px 0 0">Trials at this site</h3>';
+    (s.lat==null?' · <i>no coordinates</i>':s.approx?' · <i>approximate location (city centre)</i>':'')+'</div>'+
+    '<div style="margin:8px 0">'+(s.needsName?'<span class="badge warnb">name not in registry</span>':'')+(s.needsPin?'<span class="badge warnb">exact location not set</span>':'')+
+    '<button class="small" id="editSite">✎ '+(s.needsName||s.needsPin?'Name / pinpoint':'Edit center')+'</button></div>'+
+    '<h3 style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:14px 0 0">Trials at this site (all statuses)</h3>';
   s.items.sort((a,b)=>STATUS[b.cat].rank-STATUS[a.cat].rank).forEach(({t,cat})=>{
     const d=document.createElement('div'); d.className='site-trial';
     const tn=notes['trial:'+t.id]||[];
@@ -430,9 +524,10 @@ function renderSite(s){
     '<textarea id="newNote" placeholder="Add a note about this center…"></textarea><div style="margin-top:6px"><button class="primary small" id="saveNote">Save note</button></div>';
   det.append(nh);
   $('back').onclick=()=>{selSite=null;renderAll()};
+  $('editSite').onclick=()=>openEdit(s);
   $('saveNote').onclick=()=>{const v=$('newNote').value.trim(); if(!v)return; (notes[nk]=notes[nk]||[]).push({ts:Date.now(),text:v}); save(LS.notes,notes); renderAll()};
   nh.querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>{notes[nk].splice(+b.dataset.i,1); if(!notes[nk].length)delete notes[nk]; save(LS.notes,notes); renderAll()});
-  map.setView([s.lat,s.lon],Math.max(map.getZoom(),10));
+  if(s.lat!=null)map.setView([s.lat,s.lon],Math.max(map.getZoom(),10));
 }
 function addNote(key){const v=prompt('Note:'); if(v&&v.trim()){(notes[key]=notes[key]||[]).push({ts:Date.now(),text:v.trim()});save(LS.notes,notes);renderAll()}}
 
@@ -442,7 +537,7 @@ function addNote(key){const v=prompt('Note:'); if(v&&v.trim()){(notes[key]=notes
 let draftSites=[];
 function knownSites(){
   const m=new Map();
-  for(const t of allTrials())for(const s of t.sites)if(s.lat!=null)m.set(siteKey(s.name,s.city),s);
+  for(const t of allTrials())for(const x of t.sites){const r=resolve(x); if(r.lat!=null&&r.named)m.set(r.key,{name:r.name,city:r.city,country:x.country,lat:r.lat,lon:r.lon,generic:false})}
   return m;
 }
 function openModal(){
@@ -460,7 +555,7 @@ $('mSiteName').addEventListener('change',()=>{       // autofill from a known ce
   const hit=[...knownSites().values()].find(s=>s.name===$('mSiteName').value);
   if(hit){$('mSiteCity').value=hit.city;$('mSiteCountry').value=hit.country;$('mSiteLat').value=hit.lat;$('mSiteLon').value=hit.lon}
 });
-$('btnPick').onclick=()=>{pickMode=true;document.body.classList.add('picking');$('modal').classList.remove('open');toast('Click on the map to set the site location')};
+$('btnPick').onclick=()=>{$('modal').classList.remove('open');pickOnMap(ll=>{$('mSiteLat').value=ll.lat.toFixed(5);$('mSiteLon').value=ll.lng.toFixed(5);$('modal').classList.add('open')},'Click on the map to set the site location')};
 $('btnAddSite').onclick=()=>{
   const name=$('mSiteName').value.trim(), city=$('mSiteCity').value.trim(), lat=parseFloat($('mSiteLat').value), lon=parseFloat($('mSiteLon').value);
   if(!name||isNaN(lat)||isNaN(lon)){toast('Site needs a name and coordinates (or pick an existing center)');return}
@@ -485,7 +580,7 @@ $('mSave').onclick=()=>{
    EXPORT / IMPORT (manual trials + notes)
    ============================================================= */
 $('btnExport').onclick=()=>{
-  const blob=new Blob([JSON.stringify({version:1,exported:new Date().toISOString(),manual,notes},null,2)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({version:1,exported:new Date().toISOString(),manual,notes,overrides:over},null,2)],{type:'application/json'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='iberia-trials-notes-'+new Date().toISOString().slice(0,10)+'.json'; a.click();
 };
 $('btnImport').onclick=()=>$('fileImport').click();
@@ -494,10 +589,75 @@ $('fileImport').onchange=async e=>{
     const j=JSON.parse(await e.target.files[0].text());
     const ids=new Set(manual.map(t=>t.id)); (j.manual||[]).forEach(t=>{if(!ids.has(t.id))manual.push(t)});
     for(const [k,v] of Object.entries(j.notes||{})){const have=new Set((notes[k]||[]).map(n=>n.ts+n.text)); notes[k]=(notes[k]||[]).concat(v.filter(n=>!have.has(n.ts+n.text)))}
+    Object.assign(over,j.overrides||{}); save(LS.over,over);
     save(LS.manual,manual);save(LS.notes,notes);renderAll();toast('Imported');
   }catch(err){toast('Invalid file')}
   e.target.value='';
 };
+
+/* =============================================================
+   EDIT CENTER (name + exact location overrides)
+   ============================================================= */
+let editing=null;
+function openEdit(c){
+  editing=c;
+  $('siteList').innerHTML=[...knownSites().values()].filter(x=>!x.generic).map(x=>'<option value="'+esc(x.name)+'">'+esc(x.city)+'</option>').join('');
+  $('eHint').textContent=c.needsName?'The registry lists this center only with a placeholder name ("'+c.regName+'"). Enter the real hospital name; naming it like an existing center merges the two in the experience counts.':'Correct the name or set the exact location of this center.';
+  $('eName').value=c.needsName?'':c.name; $('eCity').value=c.city||''; $('eReg').value=c.regName||'';
+  $('eLat').value=c.lat??''; $('eLon').value=c.lon??'';
+  $('ctrModal').classList.remove('open'); $('editModal').classList.add('open');
+}
+$('eName').addEventListener('change',()=>{
+  const hit=[...knownSites().values()].find(x=>x.name===$('eName').value&&!x.generic);
+  if(hit){$('eCity').value=hit.city;$('eLat').value=hit.lat;$('eLon').value=hit.lon}
+});
+$('ePick').onclick=()=>{$('editModal').classList.remove('open');
+  if(editing&&editing.lat!=null)map.setView([editing.lat,editing.lon],Math.max(map.getZoom(),14));
+  pickOnMap(ll=>{$('eLat').value=ll.lat.toFixed(5);$('eLon').value=ll.lng.toFixed(5);$('editModal').classList.add('open')},'Click the exact hospital location on the map')};
+$('eCancel').onclick=()=>$('editModal').classList.remove('open');
+$('eReset').onclick=()=>{if(!editing)return; editing.srcKeys.forEach(k=>delete over[k]); save(LS.over,over); selSite=null; $('editModal').classList.remove('open'); renderAll(); toast('Reset to registry data')};
+$('eSave').onclick=()=>{
+  if(!editing)return;
+  const name=$('eName').value.trim(), city=$('eCity').value.trim(), lat=parseFloat($('eLat').value), lon=parseFloat($('eLon').value);
+  const ov={}; if(name&&name!==editing.regName)ov.name=name; if(city&&city!==editing.city)ov.city=city; if(!isNaN(lat)&&!isNaN(lon)){ov.lat=lat;ov.lon=lon}
+  if(!Object.keys(ov).length){toast('Nothing to save');return}
+  editing.srcKeys.forEach(k=>{over[k]={...(over[k]||{}),...ov}});
+  save(LS.over,over); $('editModal').classList.remove('open');
+  const nk=ov.name?siteKey(ov.name,ov.city||editing.city):editing.key; selSite=null; renderAll(); toast('Saved'); 
+};
+
+/* =============================================================
+   CENTERS TABLE (experience, gaps, data quality)
+   ============================================================= */
+function openCenters(){
+  const opt=(first)=>'<option value="">'+first+'</option>'+GROUPS.map(g=>'<option value="'+g.id+'">'+esc(g.label)+'</option>').join('');
+  if(!$('cHas').options.length){$('cHas').innerHTML=opt('Has experience in: any');$('cLacks').innerHTML=opt('…but none in: —')}
+  renderCenters(); $('ctrModal').classList.add('open');
+}
+function renderCenters(){
+  const has=$('cHas').value, lacks=$('cLacks').value, q=$('cText').value.trim().toLowerCase(), attn=$('cAttn').checked, sort=$('cSort').value;
+  let list=[...centers().values()].filter(c=>c.nSel>0||has||lacks||attn);
+  if(has)list=list.filter(c=>c.byGroup[has]); if(lacks)list=list.filter(c=>!c.byGroup[lacks]);
+  if(attn)list=list.filter(c=>c.needsName||c.needsPin);
+  if(q)list=list.filter(c=>(c.name+' '+c.city).toLowerCase().includes(q));
+  const by={total:(a,b)=>b.nSel-a.nSel||b.rec-a.rec, rec:(a,b)=>b.rec-a.rec||b.nSel-a.nSel, argx:(a,b)=>b.argx-a.argx||b.nSel-a.nSel, breadth:(a,b)=>b.breadth-a.breadth||b.nSel-a.nSel, name:(a,b)=>a.name.localeCompare(b.name)};
+  list.sort(by[sort]);
+  $('cInfo').textContent=list.length+' center'+(list.length===1?'':'s')+(has&&lacks?' with '+groupById(has).label+' trials and none in '+groupById(lacks).label:'')+(list.length>400?' (showing the first 400)':'');
+  const tb=$('cBody'); tb.innerHTML='';
+  for(const c of list.slice(0,400)){
+    const tr=document.createElement('tr');
+    const tags=GROUPS.filter(g=>c.byGroup[g.id]).map(g=>'<span class="gtag">'+esc(g.id)+' '+c.byGroup[g.id]+'</span>').join('');
+    tr.innerHTML='<td><b>'+esc(c.name)+'</b><br><span style="color:var(--muted)">'+esc(c.city)+', '+esc(c.country)+'</span></td><td><b>'+c.nSel+'</b></td><td>'+tags+'</td><td>'+(c.rec||'')+'</td><td>'+(c.argx||'')+'</td>'+
+      '<td>'+(c.needsName?'<span class="badge warnb">no name</span>':'')+(c.lat==null?'<span class="badge warnb">not on map</span>':c.needsPin?'<span class="badge warnb">approx. location</span>':'')+'</td>'+
+      '<td style="white-space:nowrap">'+(c.lat!=null?'<button class="small" data-a="view">View</button> ':'')+'<button class="small" data-a="edit">✎</button></td>';
+    tr.querySelector('[data-a=edit]').onclick=()=>openEdit(c);
+    const v=tr.querySelector('[data-a=view]'); if(v)v.onclick=()=>{$('ctrModal').classList.remove('open'); openSite(c.key)};
+    tb.append(tr);
+  }
+  if(!list.length)tb.innerHTML='<tr><td colspan="7" class="empty">No centers match.</td></tr>';
+}
+['cHas','cLacks','cSort','cAttn'].forEach(i=>$(i).onchange=renderCenters); $('cText').oninput=renderCenters;
+$('btnCenters').onclick=openCenters; $('ctrClose').onclick=()=>$('ctrModal').classList.remove('open');
 
 /* =============================================================
    WIRING

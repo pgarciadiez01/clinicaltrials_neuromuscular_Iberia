@@ -28,3 +28,13 @@ indications and keeps trials with a Spanish or Portuguese member-state part. Tri
 - Status is derived from CTIS's per-country public status code (2/3 authorised-not started, 4 recruiting, 5 ongoing-not recruiting, 6 halted, 8 ended). The mapping was inferred from the data, not from documentation. CTIS "Ended" can include early termination, so it is shown as "ended (CTIS)".
 - This API is not officially documented and may change. If it fails, the previous CTIS entries are kept and the ClinicalTrials.gov data still updates.
 - The browser Refresh button only queries ClinicalTrials.gov; CTIS entries come from the nightly snapshot.
+
+## Center experience, unnamed centers and corrections
+
+- **Map view → Experience** colours/sizes each pin by the number of distinct trials at that center (all statuses). **Centers** opens a ranked table
+  with per-indication counts, recruiting-now and argenx trials, and gap filters ("has experience in MG but none in CIDP").
+- About a third of registry sites use placeholder names ("Research Site", "Novartis Investigative Site", "Investigational Site Number…"). They are treated as
+  separate *unidentified* centers (never merged by city) and flagged with a dashed orange outline. Use **✎ Name / pinpoint** on a center to enter the real
+  hospital name (choosing an existing center merges them) and to click its exact location on the map.
+- Approximate locations (city centre) are flagged the same way. Corrections are stored in the browser and included in Export/Import (`overrides`).
+- Registry order is used to tell apart several placeholder sites of the same trial in the same city; if the registry reorders them, a correction could attach to the wrong one.
