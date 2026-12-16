@@ -86,6 +86,7 @@ body.picking #map{cursor:crosshair}
   <span class="sp"></span>
   <span class="sub" id="updated">Never refreshed</span>
   <button id="btnRefresh" class="primary">⟳ Refresh from ClinicalTrials.gov</button>
+  <button id="btnChanges">What changed <span id="chgN" class="badge argx" hidden></span></button>
   <button id="btnAdd">＋ Add trial</button>
   <button id="btnExport">Export</button>
   <button id="btnImport">Import</button>
@@ -144,6 +145,12 @@ body.picking #map{cursor:crosshair}
     <div id="mSites"></div>
   </div>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="mCancel">Cancel</button><button class="primary" id="mSave">Save trial</button></div>
+</div></div>
+<div class="modal-bg" id="chgModal"><div class="modal" style="max-width:720px">
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">What changed in the registry</h2><button id="chgClose">Close</button></div>
+  <div class="row" style="margin:10px 0"><select id="chgDays" style="width:auto"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option></select>
+  <span class="sub" id="chgInfo" style="color:var(--muted);font-size:12px"></span></div>
+  <div id="chgList"></div>
 </div></div>
 <div class="toast" id="toast"></div>
 
@@ -376,7 +383,7 @@ function renderAll(){
   const rows=filtered();
   const idx=renderMap(rows);
   $('sTrials').textContent=rows.length; $('sSites').textContent=idx.size;
-  $('updated').textContent=cache.fetchedAt?'Registry data: '+new Date(cache.fetchedAt).toLocaleString():'Never refreshed — press Refresh';
+  $('updated').textContent=cache.fetchedAt?'Registry data: '+new Date(cache.fetchedAt).toLocaleString()+(cache.fromSnapshot?' (nightly snapshot)':' (live)'):'Never refreshed — press Refresh';
   const un=rows.reduce((n,r)=>n+r.sites.filter(x=>x.lat==null).length,0); $('sUnmapped').textContent=un?un+' not mappable':'';
   $('sNotes').textContent=Object.keys(notes).length?Object.keys(notes).length+' with notes':'';
   const list=$('list'), det=$('detail');
@@ -496,8 +503,56 @@ $('fCountry').onchange=e=>{ui.country=e.target.value;persist();renderAll()};
 $('fArgx').onchange=e=>{ui.argx=e.target.checked;persist();renderAll()};
 $('fManual').onchange=e=>{ui.manual=e.target.checked;persist();renderAll()};
 $('fText').oninput=e=>{ui.text=e.target.value;persist();renderAll()};
+/* =============================================================
+   NIGHTLY SNAPSHOT + CHANGE FEED  (data/*.json written by the GitHub Action)
+   ============================================================= */
+let changes={events:[]};
+async function loadSnapshot(){
+  try{
+    const r=await fetch('data/trials.json',{cache:'no-cache'}); if(!r.ok)return false;
+    const snap=await r.json();
+    if(!cache.fetchedAt||snap.fetchedAt>cache.fetchedAt){cache={fetchedAt:snap.fetchedAt,trials:snap.trials,fromSnapshot:true};save(LS.cache,cache);renderAll()}
+    return true;
+  }catch(e){return false}
+}
+async function loadChanges(){
+  try{const r=await fetch('data/changes.json',{cache:'no-cache'}); if(r.ok){changes=await r.json(); updateChgBadge()}}catch(e){}
+}
+function updateChgBadge(){
+  const n=changes.events.filter(e=>Date.now()-Date.parse(e.date)<=7*864e5).length, b=$('chgN');
+  b.hidden=!n; b.textContent=n;
+}
+const EVT={new_trial:'New trial',status_change:'Status change',sites_added:'Sites added',sites_removed:'Sites removed',site_status:'Site status change',removed_trial:'Dropped from search'};
+const nice=v=>String(v||'').replace(/_/g,' ').toLowerCase();
+function renderChanges(){
+  const days=+$('chgDays').value, list=$('chgList'); list.innerHTML='';
+  const evs=changes.events.filter(e=>Date.now()-Date.parse(e.date)<=days*864e5&&(e.groups||[]).some(g=>ui.groups.includes(g)));
+  $('chgInfo').textContent=changes.updated?'Registry last checked '+new Date(changes.updated).toLocaleString()+' · filtered by your indication selection':'';
+  if(!evs.length){list.innerHTML='<div class="empty">No changes in this period for the selected indications. The registry is checked nightly; changes appear once a later snapshot differs from the previous one.</div>';return}
+  for(const e of evs.slice(0,300)){
+    const d=document.createElement('div'); d.className='site-trial';
+    let detail='';
+    if(e.type==='status_change')detail=esc(nice(e.from))+' → <b>'+esc(nice(e.to))+'</b>'+(e.detail?'<br>Why stopped: '+esc(e.detail):'');
+    else if(e.type==='new_trial')detail='Status: '+esc(nice(e.status))+' · '+esc(e.detail||'');
+    else if(e.sites)detail=e.sites.slice(0,6).map(x=>'• '+esc(x)).join('<br>')+(e.sites.length>6?'<br>…and '+(e.sites.length-6)+' more':'');
+    else detail=esc(e.detail||'');
+    d.innerHTML='<div><span class="badge '+(e.type==='new_trial'?'argx':'man')+'">'+esc(EVT[e.type]||e.type)+'</span><small style="color:var(--muted)">'+new Date(e.date).toLocaleDateString()+'</small></div>'+
+      '<div style="font-weight:600;margin:4px 0">'+esc(e.title)+'</div><div style="color:var(--muted);font-size:12px">'+esc(e.id)+(e.sponsor?' · '+esc(e.sponsor):'')+'</div><div style="font-size:13px;margin-top:4px">'+detail+'</div>';
+    if(e.type!=='removed_trial'){d.style.cursor='pointer';d.onclick=()=>{$('chgModal').classList.remove('open');
+      const t=allTrials().find(x=>x.id===e.id); if(!t)return;
+      t.groups.forEach(g=>{if(!ui.groups.includes(g))ui.groups.push(g)});
+      t.sites.forEach(s=>{const c=effCat(t,s);if(!ui.status.includes(c))ui.status.push(c)});
+      ui.country='';ui.text='';ui.argx=false;ui.manual=false;persist();selTrial=e.id;selSite=null;renderAll();fitTrial(t,t.sites)}}
+    list.append(d);
+  }
+}
+$('btnChanges').onclick=()=>{renderChanges();$('chgModal').classList.add('open')};
+$('chgClose').onclick=()=>$('chgModal').classList.remove('open');
+$('chgDays').onchange=renderChanges;
+
 renderAll();
-if(!cache.fetchedAt)refresh();      // first visit: pull data automatically
+loadChanges();
+loadSnapshot().then(ok=>{ if(!cache.fetchedAt)refresh(); });   // no snapshot (e.g. opened from file://) and no cache: pull live
 </script>
 </body>
 </html>
