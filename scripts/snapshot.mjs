@@ -247,7 +247,9 @@ await mkdir('data', { recursive: true });
 const changes = await readJson('data/changes.json', { events: [] });
 const cutoff = Date.now() - 365 * 864e5;
 if (prev && !process.argv.includes('--no-events')) {
-  const fresh = diff(prev.trials, trials, now);
+  let fresh = diff(prev.trials, trials, now);
+  // first import of a new source: its trials are not "new" in the registry, so don't report them as such
+  if (!prev.trials.some(t => t.source === 'ctis')) fresh = fresh.filter(e => !(e.type === 'new_trial' && trials.find(t => t.id === e.id)?.source === 'ctis'));
   changes.events = [...fresh, ...changes.events].filter(e => Date.parse(e.date) >= cutoff).slice(0, 2000);
   console.log(`${fresh.length} change event(s)`);
 } else console.log('No change events recorded (baseline or --no-events)');
