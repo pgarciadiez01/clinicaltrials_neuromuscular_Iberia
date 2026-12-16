@@ -57,3 +57,10 @@ Placeholder names ("Research Site"…) are never geocoded. A match is accepted o
 - Matches on the site's own name are treated as exact (`geo: "osm"`).
 - Matches on a name derived from it (e.g. "Hospital São João" for "Unidade Local de Saúde de São João") are only **suggestions** (`geo: "osm-guess"`): the pin moves to the match but stays flagged for verification.
 - Manual corrections made in the app always win over automatic ones.
+
+## Exports, shareable views, "new since you looked", curation
+
+- **⤓ CSV** (sidebar, Centers, Competitors & drugs) downloads the current view as UTF-8 CSV that opens correctly in Excel.
+- **🔗 Copy link** copies a URL whose `#hash` holds the view (indications, statuses, country, argenx filter, search, map view, focus, selected trial). Opening such a link restores that view.
+- The **What changed** badge counts events newer than the last time you opened that window (browser-local); before the first visit it shows the last 7 days.
+- **Competitors & drugs → To curate** lists interventions and sponsors not covered by the curated `DRUGS` / `SPONSOR_PARENTS` lists, so they can be classified.
