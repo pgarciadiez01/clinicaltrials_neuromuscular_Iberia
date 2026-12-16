@@ -38,3 +38,12 @@ indications and keeps trials with a Spanish or Portuguese member-state part. Tri
   hospital name (choosing an existing center merges them) and to click its exact location on the map.
 - Approximate locations (city centre) are flagged the same way. Corrections are stored in the browser and included in Export/Import (`overrides`).
 - Registry order is used to tell apart several placeholder sites of the same trial in the same city; if the registry reorders them, a correction could attach to the wrong one.
+
+## Competitors & drugs
+
+**Competitors & drugs** opens a landscape of the selected indications: sponsors rolled up to parent companies (with active/recruiting/ongoing/stopped counts,
+indications, active centers and centers *shared with argenx*), and a mechanism × indication matrix with a per-drug table. “Show on map” (or a matrix cell) applies a
+**Focus** filter to the map and lists. In **Centers**, the *Competing active* column and the “argenx + competitors together” filter show where argenx trials sit next to other sponsors' active trials.
+
+Sponsor roll-ups (`SPONSOR_PARENTS`) and drug/mechanism recognition (`DRUGS`) are curated lists at the top of the script in `index.html`; anything not listed shows as an unfamiliar sponsor name or “unclassified”.
+About two thirds of trials currently have a recognised drug.

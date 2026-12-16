@@ -96,6 +96,7 @@ table.ct tr:hover td{background:#fafafc}
   <span class="sp"></span>
   <span class="sub" id="updated">Never refreshed</span>
   <button id="btnRefresh" class="primary">⟳ Refresh from ClinicalTrials.gov</button>
+  <button id="btnLand">Competitors &amp; drugs</button>
   <button id="btnCenters">Centers</button>
   <button id="btnChanges">What changed <span id="chgN" class="badge argx" hidden></span></button>
   <button id="btnAdd">＋ Add trial</button>
@@ -127,6 +128,7 @@ table.ct tr:hover td{background:#fafafc}
       </div>
       <div class="stats" style="margin-top:8px"><span><b id="sTrials">0</b> trials</span><span><b id="sSites">0</b> sites</span><span id="sNotes"></span><span id="sUnmapped" title="Sites with no coordinates in the registry; shown in trial details only"></span></div>
     </div>
+    <div id="focusBar" class="sec" hidden></div>
     <div id="err" class="err" hidden></div>
     <div id="list"></div>
     <div id="detail" class="detail" hidden></div>
@@ -165,17 +167,28 @@ table.ct tr:hover td{background:#fafafc}
   <span class="sub" id="chgInfo" style="color:var(--muted);font-size:12px"></span></div>
   <div id="chgList"></div>
 </div></div>
+<div class="modal-bg" id="landModal"><div class="modal" style="max-width:1100px">
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">Competitors &amp; drugs</h2><button id="landClose">Close</button></div>
+  <p class="sub" style="color:var(--muted);font-size:12.5px;margin:6px 0">Landscape of the indications selected on the left (country filter applies). Sponsors are rolled up to parent companies; drugs and mechanisms come from a curated list in the page source (<code>DRUGS</code>), so unfamiliar compounds appear as “unclassified”. “Shared centers” = centers that host an active argenx trial and an active trial of that sponsor/drug.</p>
+  <div class="row" style="flex-wrap:wrap;margin:8px 0">
+    <div class="seg" id="landTabs"></div>
+    <label class="chk"><input type="checkbox" id="landAll"> include completed / stopped trials</label>
+    <span class="sub" id="landInfo" style="color:var(--muted);font-size:12.5px"></span>
+  </div>
+  <div id="landBody" style="max-height:64vh;overflow:auto"></div>
+</div></div>
 <div class="modal-bg" id="ctrModal"><div class="modal" style="max-width:1050px">
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">Center experience</h2><button id="ctrClose">Close</button></div>
   <p class="sub" style="color:var(--muted);font-size:12.5px;margin:6px 0">Distinct trials per center, all statuses (completed and stopped included). “Selected indications” follows the Indication chips on the left; country, argenx and search filters also apply.</p>
   <div class="row" style="flex-wrap:wrap;margin:8px 0">
     <select id="cHas" style="width:auto"></select><select id="cLacks" style="width:auto"></select>
-    <select id="cSort" style="width:auto"><option value="total">Sort: trials (selected)</option><option value="rec">Sort: recruiting now</option><option value="argx">Sort: argenx trials</option><option value="breadth">Sort: indications covered</option><option value="name">Sort: name</option></select>
+    <select id="cSort" style="width:auto"><option value="total">Sort: trials (selected)</option><option value="rec">Sort: recruiting now</option><option value="argx">Sort: argenx trials</option><option value="comp">Sort: competing active trials</option><option value="breadth">Sort: indications covered</option><option value="name">Sort: name</option></select>
+    <label class="chk"><input type="checkbox" id="cOver"> argenx + competitors together</label>
     <label class="chk"><input type="checkbox" id="cAttn"> only centers to complete (name / exact pin)</label>
     <input type="search" id="cText" placeholder="Filter by name or city…" style="width:200px">
   </div>
   <div id="cInfo" class="sub" style="color:var(--muted);font-size:12.5px;margin-bottom:6px"></div>
-  <div style="max-height:62vh;overflow:auto"><table class="ct"><thead><tr><th>Center</th><th>Trials</th><th>By indication</th><th>Recruiting</th><th>argenx</th><th>Data quality</th><th></th></tr></thead><tbody id="cBody"></tbody></table></div>
+  <div style="max-height:62vh;overflow:auto"><table class="ct"><thead><tr><th>Center</th><th>Trials</th><th>By indication</th><th>Recruiting</th><th>argenx</th><th title="Active trials (recruiting, not yet recruiting, ongoing) of other sponsors in the selected indications">Competing active</th><th>Data quality</th><th></th></tr></thead><tbody id="cBody"></tbody></table></div>
 </div></div>
 <div class="modal-bg" id="editModal"><div class="modal" style="max-width:520px">
   <h2>Name &amp; pinpoint center</h2>
@@ -205,6 +218,39 @@ const GROUPS = [
   {id:'ITP',  label:'ITP',               q:'immune thrombocytopenia',                 re:/thrombocytopeni|\bITP\b/i},
 ];
 const COUNTRIES = ['Spain','Portugal'];
+/* ---- curated landscape knowledge (edit freely) ---- */
+const SPONSOR_PARENTS = [   // [pattern on raw sponsor name, parent company]
+  [/argenx/i,'argenx'], [/novartis/i,'Novartis'], [/amgen|horizon therap/i,'Amgen (incl. Horizon)'], [/\bucb\b|ra pharmaceuticals/i,'UCB'], [/immunovant|roivant/i,'Immunovant'],
+  [/alexion|astrazeneca|astra zeneca/i,'AstraZeneca (incl. Alexion)'], [/viridian/i,'Viridian'], [/glaxo|\bgsk\b/i,'GSK'], [/takeda|baxalta|shire/i,'Takeda'],
+  [/sanofi|bioverativ|genzyme/i,'Sanofi'], [/boehringer/i,'Boehringer Ingelheim'], [/roche|genentech/i,'Roche (incl. Genentech)'], [/chugai/i,'Chugai'], [/csl behring/i,'CSL Behring'],
+  [/pfizer/i,'Pfizer'], [/janssen|johnson|momenta|actelion/i,'Johnson & Johnson'], [/bristol|juno therap|celgene/i,'Bristol Myers Squibb'], [/laboratoire fran[cç]ais|\blfb\b/i,'LFB'],
+  [/dianthus/i,'Dianthus'], [/sling therap/i,'Sling Therapeutics'], [/crispr/i,'CRISPR Therapeutics'], [/rigel/i,'Rigel'], [/emd serono|merck kgaa/i,'Merck KGaA'], [/corbus/i,'Corbus'],
+  [/lakefront|lassen/i,'Lassen/Lakefront'], [/nuvig/i,'Nuvig'], [/minghui/i,'Minghui'], [/galapagos/i,'Galapagos'], [/hutchmed|hutchison/i,'HUTCHMED'], [/climb bio/i,'Climb Bio'],
+  [/regeneron/i,'Regeneron'], [/eli lilly/i,'Eli Lilly'], [/prometheus|merck & |merck sharp|\bmsd\b/i,'Merck & Co (MSD)'], [/sobi|swedish orphan/i,'Sobi'], [/alpine immune|vertex/i,'Vertex'], [/lundbeck/i,'Lundbeck'], [/ipsen/i,'Ipsen'], [/otsuka/i,'Otsuka'], [/biogen/i,'Biogen'], [/grifols/i,'Grifols'], [/octapharma/i,'Octapharma'], [/kedrion/i,'Kedrion'], [/cartesian/i,'Cartesian'],
+];
+const ACADEMIC_RE=/^(prof|dr|pr)\.?\s|universit|hospital|h[oô]pital|hopitaux|fundaci|instituto|institut\b|clinic\b|clinica|nhs|foundation|school|charit|inserm|assistance publique|ap-hp|asociaci|sociedad|societ|grupo|group\b|centro|center\b|centre\b|ospedal|fondazione|network|consortium|cooperative/i;
+const MECHS=['FcRn inhibitor','Complement inhibitor','B-cell / plasma-cell targeted','IL-6 pathway','Interferon pathway','Cell therapy (CAR-T)','IGF-1R inhibitor','Immunoglobulin (IVIG/SCIG)',
+  'TPO receptor agonist','Kinase inhibitor (BTK/SYK)','Antifibrotic','Conventional immunosuppressant','Other / unclassified'];
+const DRUGS = [   // [regex on intervention text, drug name, mechanism class]
+  [/efgartigimod|argx-113|vyvgart|vyvdura/i,'efgartigimod','FcRn inhibitor'], [/rozanolixizumab|ucb7665|rystiggo/i,'rozanolixizumab','FcRn inhibitor'],
+  [/nipocalimab|\bm281\b|imaavy/i,'nipocalimab','FcRn inhibitor'], [/batoclimab|imvt-1401|rvt-1401/i,'batoclimab','FcRn inhibitor'], [/imvt-1402/i,'IMVT-1402','FcRn inhibitor'],
+  [/empasiprubart|argx-117/i,'empasiprubart','Complement inhibitor'], [/riliprubart|sar445088/i,'riliprubart','Complement inhibitor'], [/claseprubart|dnth103/i,'claseprubart (DNTH103)','Complement inhibitor'],
+  [/eculizumab|soliris/i,'eculizumab','Complement inhibitor'], [/ravulizumab|ultomiris/i,'ravulizumab','Complement inhibitor'], [/zilucoplan|ra101495|zilbrysq/i,'zilucoplan','Complement inhibitor'],
+  [/iptacopan/i,'iptacopan','Complement inhibitor'], [/gefurulimab|alxn1720/i,'gefurulimab','Complement inhibitor'], [/pozelimab|cemdisiran/i,'pozelimab/cemdisiran','Complement inhibitor'], [/crovalimab/i,'crovalimab','Complement inhibitor'],
+  [/rituximab|mabthera|rituxan/i,'rituximab','B-cell / plasma-cell targeted'], [/inebilizumab|uplizna/i,'inebilizumab','B-cell / plasma-cell targeted'], [/ianalumab|vay736/i,'ianalumab','B-cell / plasma-cell targeted'],
+  [/telitacicept/i,'telitacicept','B-cell / plasma-cell targeted'], [/belimumab|benlysta/i,'belimumab','B-cell / plasma-cell targeted'], [/mezagitamab|tak-079/i,'mezagitamab','B-cell / plasma-cell targeted'],
+  [/tocilizumab|actemra|roactemra/i,'tocilizumab','IL-6 pathway'], [/satralizumab|enspryng/i,'satralizumab','IL-6 pathway'],
+  [/anifrolumab|saphnelo/i,'anifrolumab','Interferon pathway'], [/dazukibart|pf-06823859/i,'dazukibart','Interferon pathway'],
+  [/autoleucel|car-?t\b|obecabtagene|ctx112|descartes/i,'CAR-T (various)','Cell therapy (CAR-T)'],
+  [/teprotumumab|tepezza/i,'teprotumumab','IGF-1R inhibitor'], [/veligrotug|vrdn-001/i,'veligrotug (VRDN-001)','IGF-1R inhibitor'], [/vrdn-003/i,'VRDN-003','IGF-1R inhibitor'],
+  [/linsitinib/i,'linsitinib','IGF-1R inhibitor'], [/lonigutamab/i,'lonigutamab','IGF-1R inhibitor'], [/mhb018a/i,'MHB018A','IGF-1R inhibitor'],
+  [/\bivig\b|\bscig\b|immunoglobulin|hyqvia|privigen|hizentra|gamunex|octagam|panzyga|igpro|gammagard|cuvitru|xembify|\bi10e\b|flebogamma|kiovig/i,'Immunoglobulin (IVIG/SCIG)','Immunoglobulin (IVIG/SCIG)'],
+  [/eltrombopag|revolade|promacta/i,'eltrombopag','TPO receptor agonist'], [/romiplostim|nplate/i,'romiplostim','TPO receptor agonist'], [/avatrombopag|hetrombopag/i,'avatrombopag/hetrombopag','TPO receptor agonist'],
+  [/rilzabrutinib/i,'rilzabrutinib','Kinase inhibitor (BTK/SYK)'], [/fostamatinib/i,'fostamatinib','Kinase inhibitor (BTK/SYK)'], [/sovleplenib/i,'sovleplenib','Kinase inhibitor (BTK/SYK)'], [/remibrutinib/i,'remibrutinib','Kinase inhibitor (BTK/SYK)'],
+  [/nintedanib|ofev/i,'nintedanib','Antifibrotic'], [/pirfenidone/i,'pirfenidone','Antifibrotic'], [/glpg1690|ziritaxestat/i,'ziritaxestat (GLPG1690)','Antifibrotic'],
+  [/prednison|prednisolon|corticosteroid|methylprednisolone|methotrexate|azathioprine|mycophenol|tacrolimus|cyclosporin/i,'Corticosteroids / classic immunosuppressants','Conventional immunosuppressant'],
+];
+const ACTIVE_CATS=['rec','upc','ong'];
 const ARGX_RE = /argenx|efgartigimod|empasiprubart|ARGX-|vyvgart|vyvdura/i;
 const STATUS = {
   rec:{label:'Recruiting',        color:'#1a9850', rank:5},
@@ -239,6 +285,7 @@ let notes  = load(LS.notes,  {});                            // key: "site:<site
 let ui     = load(LS.ui,     {groups:GROUPS.filter(g=>g.core).map(g=>g.id), status:['rec','upc','ong','stp'], country:'', argx:false, manual:false, text:''});
 let over   = load(LS.over,   {});                            // registry site key -> {name,city,lat,lon} manual corrections
 if(!ui.mapMode)ui.mapMode='status';
+if(!('focus' in ui))ui.focus=null;                              // {kind:'sponsor'|'drug'|'mech', value}
 let selTrial = null, selSite = null;
 
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -327,11 +374,29 @@ function effCat(t,s){                       // effective status category of a si
   if((o==='rec'||o==='upc')&&s.status&&RAW2CAT[s.status])return RAW2CAT[s.status];
   return o;
 }
+const metaCache=new WeakMap();
+function metaOf(t){
+  let m=metaCache.get(t); if(m)return m;
+  const raw=String(t.sponsor||''), hit=SPONSOR_PARENTS.find(([re])=>re.test(raw));
+  const academic=!hit&&ACADEMIC_RE.test(raw);
+  const sponsor=hit?hit[1]:academic?'Academic / hospital sponsors':(raw.replace(/[,.]?\s*(inc|ltd|llc|gmbh|ag|s\.?a\.?|b\.?v\.?|plc|corp(oration)?|co\.?|limited)\b\.?/ig,'').replace(/\s+/g,' ').trim()||'Unknown');
+  const text=(t.interventions||[]).join(' | '), found=new Map();
+  const scan=txt=>{for(const [re,drug,mech] of DRUGS)if(re.test(txt)&&!found.has(drug))found.set(drug,mech)};
+  scan(text); if(!found.size)scan(t.title||'');
+  m={sponsor,academic:academic||sponsor==='Academic / hospital sponsors',drugs:[...found].map(([drug,mech])=>({drug,mech}))};
+  metaCache.set(t,m); return m;
+}
+function focusMatch(t){
+  const f=ui.focus; if(!f)return true; const m=metaOf(t);
+  return f.kind==='sponsor'?m.sponsor===f.value:f.kind==='drug'?m.drugs.some(d=>d.drug===f.value):m.drugs.some(d=>d.mech===f.value);
+}
+const trialCat=t=>RAW2CAT[t.overall]||'unk';
 function filtered(o={}){
   const q=ui.text.trim().toLowerCase(), res=[];
   for(const t of allTrials()){
     if(!o.allGroups&&!t.groups.some(g=>ui.groups.includes(g)))continue;
-    if(ui.argx&&!isArgx(t))continue;
+    if(ui.focus&&!o.noFocus&&!focusMatch(t))continue;
+    if(ui.argx&&!o.noArgx&&!isArgx(t))continue;
     if(ui.manual&&!t.manual)continue;
     const sites=t.sites.filter(s=>(!ui.country||s.country===ui.country)&&(o.ignoreStatus||ui.status.includes(effCat(t,s))));
     if(!sites.length)continue;
@@ -392,10 +457,10 @@ function siteIndex(rows,includeUnmapped){    // group rows by physical center
 function centers(){
   const m=siteIndex(filtered({ignoreStatus:true,allGroups:true}),true);
   for(const g of m.values()){
-    g.byGroup={}; g.nSel=0; g.rec=0; g.argx=0;
+    g.byGroup={}; g.nSel=0; g.rec=0; g.argx=0; g.comp=0;
     for(const {t,cat} of g.items){
       t.groups.forEach(x=>g.byGroup[x]=(g.byGroup[x]||0)+1);
-      if(t.groups.some(x=>ui.groups.includes(x))){g.nSel++; if(cat==='rec')g.rec++; if(isArgx(t))g.argx++}
+      if(t.groups.some(x=>ui.groups.includes(x))){g.nSel++; if(cat==='rec')g.rec++; if(isArgx(t))g.argx++; else if(ACTIVE_CATS.includes(cat))g.comp++}
     }
     g.breadth=Object.keys(g.byGroup).length;
   }
@@ -450,6 +515,8 @@ function renderFilters(){
   Object.entries(STATUS).forEach(([k,v])=>fs.append(chip(v.label,ui.status.includes(k),v.color,null,()=>{toggle(ui.status,k);persist();renderAll()})));
   $('fCountry').value=ui.country; $('fArgx').checked=ui.argx; $('fManual').checked=ui.manual; $('fText').value=ui.text;
   $('fStatus').style.opacity=ui.mapMode==='exp'?.4:1; $('fStatus').title=ui.mapMode==='exp'?'Status filter is ignored in Experience view (all statuses are counted)':'';
+  const fb=$('focusBar'); fb.hidden=!ui.focus; fb.innerHTML='';
+  if(ui.focus){const lbl={sponsor:'Sponsor',drug:'Drug',mech:'Mechanism'}[ui.focus.kind]; const c=chip(lbl+': '+ui.focus.value+'  ✕',true,null,null,()=>{ui.focus=null;persist();renderAll()}); fb.append(c); fb.insertAdjacentHTML('afterbegin','<h3>Focus</h3>')}
   const fm=$('fMode'); fm.innerHTML='';
   [['status','Status'],['exp','Experience']].forEach(([k,l])=>{const e=document.createElement('span'); e.textContent=l; e.className=ui.mapMode===k?'on':''; e.onclick=()=>{ui.mapMode=k;persist();renderAll()}; fm.append(e)});
   if(ui.mapMode==='exp')$('legend').innerHTML='<b>Trials per center</b>'+EXP_BUCKETS.map(b=>'<span><i style="background:'+b[1]+'"></i>'+b[2]+'</span>').join('')+'<span style="color:#667085">· all statuses · <span class="pin warn" style="width:14px;height:14px;display:inline-block;background:#fff;border:2px dashed #ff7a00"></span> = name or exact location to complete</span>';
@@ -596,6 +663,63 @@ $('fileImport').onchange=async e=>{
 };
 
 /* =============================================================
+   COMPETITORS & DRUGS
+   ============================================================= */
+let landTab='sponsors';
+function landscape(){
+  const incAll=$('landAll').checked;
+  const rows=filtered({ignoreStatus:true,noArgx:true,noFocus:true}).filter(({t})=>incAll||ACTIVE_CATS.includes(trialCat(t)));
+  // centers hosting an active argenx trial
+  const argxCenters=new Set();
+  for(const {t,sites} of rows)if(isArgx(t)&&ACTIVE_CATS.includes(trialCat(t)))for(const x of sites)argxCenters.add(resolve(x).key);
+  const mk=(name,extra)=>({name,trials:new Set(),cats:{rec:0,upc:0,ong:0,stp:0,cmp:0,unk:0},groups:new Set(),centers:new Set(),sponsors:new Set(),drugs:new Set(),...extra});
+  const add=(g,t,sites)=>{ if(!g.trials.has(t.id)){g.trials.add(t.id); g.cats[trialCat(t)]++; t.groups.forEach(x=>g.groups.add(x))}
+    if(ACTIVE_CATS.includes(trialCat(t)))sites.forEach(x=>g.centers.add(resolve(x).key)); };
+  const sp=new Map(), dr=new Map(), mx={};
+  for(const {t,sites} of rows){
+    const m=metaOf(t); if(!sp.has(m.sponsor))sp.set(m.sponsor,mk(m.sponsor,{academic:m.academic}));
+    const sg=sp.get(m.sponsor); add(sg,t,sites); m.drugs.forEach(d=>sg.drugs.add(d.drug));
+    const list=m.drugs.length?m.drugs:[{drug:'(no drug identified)',mech:'Other / unclassified'}];
+    for(const d of list){
+      if(!dr.has(d.drug))dr.set(d.drug,mk(d.drug,{mech:d.mech})); const g=dr.get(d.drug); add(g,t,sites); g.sponsors.add(m.sponsor);
+    }
+    if(ACTIVE_CATS.includes(trialCat(t)))for(const mech of new Set(list.map(d=>d.mech)))for(const gr of t.groups)((mx[mech]=mx[mech]||{})[gr]=(mx[mech][gr]||new Set())).add(t.id);
+  }
+  const fin=g=>{g.active=g.cats.rec+g.cats.upc+g.cats.ong; g.shared=[...g.centers].filter(c=>argxCenters.has(c)).length; return g};
+  return {rows,sp:[...sp.values()].map(fin),dr:[...dr.values()].map(fin),mx,argxCenters};
+}
+function focusOn(kind,value,groups){ui.focus={kind,value}; if(groups)ui.groups=groups; persist(); $('landModal').classList.remove('open'); selTrial=null;selSite=null; renderAll()}
+function renderLand(){
+  const L=landscape(), body=$('landBody'); body.innerHTML='';
+  $('landInfo').textContent=L.rows.length+' trials in scope'+(ui.focus?' · map focus: '+ui.focus.value:'');
+  const tabs=$('landTabs'); tabs.innerHTML='';
+  [['sponsors','Sponsors'],['drugs','Drugs & mechanisms']].forEach(([k,l])=>{const e=document.createElement('span');e.textContent=l;e.className=landTab===k?'on':'';e.onclick=()=>{landTab=k;renderLand()};tabs.append(e)});
+  const gtags=g=>GROUPS.filter(x=>g.groups.has(x.id)).map(x=>'<span class="gtag">'+esc(x.id)+'</span>').join('');
+  const stat=g=>'<td><b>'+g.active+'</b></td><td>'+(g.cats.rec||'')+'</td><td>'+(g.cats.upc||'')+'</td><td>'+(g.cats.ong||'')+'</td><td>'+((g.cats.stp+g.cats.cmp)||'')+'</td>';
+  const head='<th>Active</th><th>Recruiting</th><th>Not yet</th><th>Ongoing</th><th>Stopped/ended</th>';
+  if(landTab==='sponsors'){
+    const rows=L.sp.sort((a,b)=>(b.name==='argenx')-(a.name==='argenx')||b.active-a.active||b.trials.size-a.trials.size);
+    let h='<table class="ct"><thead><tr><th>Sponsor (parent)</th>'+head+'<th>Indications</th><th>Active centers</th><th title="Centers hosting an active argenx trial and an active trial of this sponsor">Shared with argenx</th><th>Drugs</th><th></th></tr></thead><tbody>';
+    for(const g of rows)h+='<tr'+(g.name==='argenx'?' style="background:#f6f0fb"':'')+'><td><b>'+esc(g.name)+'</b>'+(g.academic?' <span class="badge grp">academic</span>':'')+'</td>'+stat(g)+'<td>'+gtags(g)+'</td><td>'+g.centers.size+'</td><td>'+(g.name==='argenx'?'—':g.shared||'')+'</td><td style="max-width:240px">'+esc([...g.drugs].slice(0,5).join(', '))+'</td><td><button class="small" data-sp="'+esc(g.name)+'">Show on map</button></td></tr>';
+    body.innerHTML=h+'</tbody></table>';
+    body.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>focusOn('sponsor',b.dataset.sp));
+  }else{
+    // matrix: mechanism x indication (active trials)
+    const used=GROUPS.filter(g=>L.rows.some(r=>r.t.groups.includes(g.id)));
+    let h='<h3 style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:4px 0">Active trials by mechanism and indication (click a number to focus)</h3><table class="ct"><thead><tr><th>Mechanism</th>'+used.map(g=>'<th>'+esc(g.id)+'</th>').join('')+'</tr></thead><tbody>';
+    for(const mech of MECHS){ if(!L.mx[mech])continue; h+='<tr><td><b>'+esc(mech)+'</b></td>'+used.map(g=>{const n=L.mx[mech][g.id]?.size||0;return '<td>'+(n?'<button class="link" data-mx="'+esc(mech)+'|'+g.id+'"><b>'+n+'</b></button>':'')+'</td>'}).join('')+'</tr>'}
+    h+='</tbody></table><h3 style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:16px 0 4px">Drugs</h3><table class="ct"><thead><tr><th>Drug</th><th>Mechanism</th>'+head+'<th>Indications</th><th>Active centers</th><th>Shared with argenx</th><th>Sponsors</th><th></th></tr></thead><tbody>';
+    const rows=L.dr.sort((a,b)=>b.active-a.active||b.trials.size-a.trials.size);
+    for(const g of rows)h+='<tr><td><b>'+esc(g.name)+'</b></td><td>'+esc(g.mech)+'</td>'+stat(g)+'<td>'+gtags(g)+'</td><td>'+g.centers.size+'</td><td>'+(g.shared||'')+'</td><td style="max-width:200px">'+esc([...g.sponsors].slice(0,3).join(', '))+'</td><td>'+(g.name.startsWith('(')?'':'<button class="small" data-dr="'+esc(g.name)+'">Show on map</button>')+'</td></tr>';
+    body.innerHTML=h+'</tbody></table>';
+    body.querySelectorAll('[data-dr]').forEach(b=>b.onclick=()=>focusOn('drug',b.dataset.dr));
+    body.querySelectorAll('[data-mx]').forEach(b=>b.onclick=()=>{const [m,g]=b.dataset.mx.split('|');focusOn('mech',m,[g])});
+  }
+}
+$('btnLand').onclick=()=>{renderLand();$('landModal').classList.add('open')};
+$('landClose').onclick=()=>$('landModal').classList.remove('open'); $('landAll').onchange=renderLand;
+
+/* =============================================================
    EDIT CENTER (name + exact location overrides)
    ============================================================= */
 let editing=null;
@@ -639,24 +763,25 @@ function renderCenters(){
   let list=[...centers().values()].filter(c=>c.nSel>0||has||lacks||attn);
   if(has)list=list.filter(c=>c.byGroup[has]); if(lacks)list=list.filter(c=>!c.byGroup[lacks]);
   if(attn)list=list.filter(c=>c.needsName||c.needsPin);
+  if($('cOver').checked)list=list.filter(c=>c.argx>0&&c.comp>0);
   if(q)list=list.filter(c=>(c.name+' '+c.city).toLowerCase().includes(q));
-  const by={total:(a,b)=>b.nSel-a.nSel||b.rec-a.rec, rec:(a,b)=>b.rec-a.rec||b.nSel-a.nSel, argx:(a,b)=>b.argx-a.argx||b.nSel-a.nSel, breadth:(a,b)=>b.breadth-a.breadth||b.nSel-a.nSel, name:(a,b)=>a.name.localeCompare(b.name)};
+  const by={total:(a,b)=>b.nSel-a.nSel||b.rec-a.rec, rec:(a,b)=>b.rec-a.rec||b.nSel-a.nSel, argx:(a,b)=>b.argx-a.argx||b.nSel-a.nSel, comp:(a,b)=>b.comp-a.comp||b.nSel-a.nSel, breadth:(a,b)=>b.breadth-a.breadth||b.nSel-a.nSel, name:(a,b)=>a.name.localeCompare(b.name)};
   list.sort(by[sort]);
   $('cInfo').textContent=list.length+' center'+(list.length===1?'':'s')+(has&&lacks?' with '+groupById(has).label+' trials and none in '+groupById(lacks).label:'')+(list.length>400?' (showing the first 400)':'');
   const tb=$('cBody'); tb.innerHTML='';
   for(const c of list.slice(0,400)){
     const tr=document.createElement('tr');
     const tags=GROUPS.filter(g=>c.byGroup[g.id]).map(g=>'<span class="gtag">'+esc(g.id)+' '+c.byGroup[g.id]+'</span>').join('');
-    tr.innerHTML='<td><b>'+esc(c.name)+'</b><br><span style="color:var(--muted)">'+esc(c.city)+', '+esc(c.country)+'</span></td><td><b>'+c.nSel+'</b></td><td>'+tags+'</td><td>'+(c.rec||'')+'</td><td>'+(c.argx||'')+'</td>'+
+    tr.innerHTML='<td><b>'+esc(c.name)+'</b><br><span style="color:var(--muted)">'+esc(c.city)+', '+esc(c.country)+'</span></td><td><b>'+c.nSel+'</b></td><td>'+tags+'</td><td>'+(c.rec||'')+'</td><td>'+(c.argx||'')+'</td><td>'+(c.comp||'')+'</td>'+
       '<td>'+(c.needsName?'<span class="badge warnb">no name</span>':'')+(c.lat==null?'<span class="badge warnb">not on map</span>':c.needsPin?'<span class="badge warnb">approx. location</span>':'')+'</td>'+
       '<td style="white-space:nowrap">'+(c.lat!=null?'<button class="small" data-a="view">View</button> ':'')+'<button class="small" data-a="edit">✎</button></td>';
     tr.querySelector('[data-a=edit]').onclick=()=>openEdit(c);
     const v=tr.querySelector('[data-a=view]'); if(v)v.onclick=()=>{$('ctrModal').classList.remove('open'); openSite(c.key)};
     tb.append(tr);
   }
-  if(!list.length)tb.innerHTML='<tr><td colspan="7" class="empty">No centers match.</td></tr>';
+  if(!list.length)tb.innerHTML='<tr><td colspan="8" class="empty">No centers match.</td></tr>';
 }
-['cHas','cLacks','cSort','cAttn'].forEach(i=>$(i).onchange=renderCenters); $('cText').oninput=renderCenters;
+['cHas','cLacks','cSort','cAttn','cOver'].forEach(i=>$(i).onchange=renderCenters); $('cText').oninput=renderCenters;
 $('btnCenters').onclick=openCenters; $('ctrClose').onclick=()=>$('ctrModal').classList.remove('open');
 
 /* =============================================================
