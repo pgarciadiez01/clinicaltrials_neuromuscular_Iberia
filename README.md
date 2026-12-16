@@ -64,3 +64,9 @@ Placeholder names ("Research Site"…) are never geocoded. A match is accepted o
 - **🔗 Copy link** copies a URL whose `#hash` holds the view (indications, statuses, country, argenx filter, search, map view, focus, selected trial). Opening such a link restores that view.
 - The **What changed** badge counts events newer than the last time you opened that window (browser-local); before the first visit it shows the last 7 days.
 - **Competitors & drugs → To curate** lists interventions and sponsors not covered by the curated `DRUGS` / `SPONSOR_PARENTS` lists, so they can be classified.
+
+## Timeline
+
+**Timeline** draws start → primary completion for the trials in the current view (grouped by indication, sorted by start/completion/status), with a "today" line, argenx outlines and
+"closing / starting within 6 months" tags and filters. Dashed bars are trials without a published completion date (EU CTIS does not publish one). Clicking a row opens the trial on the map; ⤓ CSV exports the list.
+(Start/completion dates were missing in earlier snapshots because of a wrong field name in the registry query; fixed together with this view.)

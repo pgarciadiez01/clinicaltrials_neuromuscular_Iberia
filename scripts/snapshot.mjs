@@ -58,8 +58,8 @@ function normalize(study, groupId) {
     id:id.nctId, source:'ctgov', title:id.briefTitle||id.officialTitle||id.nctId, sponsor:(sp.leadSponsor||{}).name||'',
     phase:(dm.phases||[]).map(p=>p.replace('PHASE','Phase ').replace('EARLY_Phase 1','Early Phase 1').replace('NA','N/A')).join('/')||'',
     overall:st.overallStatus||'UNKNOWN', conditions:cm.conditions||[], interventions:(am.interventions||[]).map(i=>i.name).filter(Boolean),
-    start:(st.startDate||{}).date||'', primaryCompletion:(st.primaryCompletionDate||{}).date||'',
-    enrollment:(dm.enrollmentInfo||{}).count??null, updated:st.lastUpdatePostDate||'', whyStopped:st.whyStopped||'',
+    start:(st.startDateStruct||{}).date||'', primaryCompletion:(st.primaryCompletionDateStruct||{}).date||'', completion:(st.completionDateStruct||{}).date||'',
+    enrollment:(dm.enrollmentInfo||{}).count??null, updated:(st.lastUpdatePostDateStruct||{}).date||'', whyStopped:st.whyStopped||'',
     secondaryIds:(id.secondaryIdInfos||[]).map(x=>x.id).filter(Boolean),
     groups:[groupId], sites:[]
   };
