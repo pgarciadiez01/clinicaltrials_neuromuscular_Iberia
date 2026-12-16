@@ -17,3 +17,14 @@ It queries ClinicalTrials.gov, writes `data/trials.json`, and records difference
 The **Refresh** button still queries the registry live from your browser.
 
 If you change the tracked indications, update `GROUPS` in both `index.html` and `scripts/snapshot.mjs`.
+
+## EU CTIS (second data source)
+
+The nightly snapshot also queries the EU Clinical Trials Information System public API (`euclinicaltrials.eu/ctis-public-api`) for the same
+indications and keeps trials with a Spanish or Portuguese member-state part. Trials already tracked via ClinicalTrials.gov
+(matched by NCT number or EU CT number in the registry's secondary IDs) are not duplicated; they get an "EU CTIS" link instead.
+
+- Only organisation name, city and country of sites are stored. The public CTIS records also contain investigators' e-mails and phone numbers; these are deliberately **not** saved.
+- Status is derived from CTIS's per-country public status code (2/3 authorised-not started, 4 recruiting, 5 ongoing-not recruiting, 6 halted, 8 ended). The mapping was inferred from the data, not from documentation. CTIS "Ended" can include early termination, so it is shown as "ended (CTIS)".
+- This API is not officially documented and may change. If it fails, the previous CTIS entries are kept and the ClinicalTrials.gov data still updates.
+- The browser Refresh button only queries ClinicalTrials.gov; CTIS entries come from the nightly snapshot.

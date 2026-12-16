@@ -21,11 +21,12 @@ const CITY_XY = {madrid:[40.4168,-3.7038],barcelona:[41.3874,2.1686],valencia:[3
   braga:[41.5454,-8.4265],faro:[37.0194,-7.9304],'hospitalet de llobregat':[41.3596,2.1002],"l'hospitalet de llobregat":[41.3596,2.1002],
   murcia:[37.9922,-1.1307],granada:[37.1773,-3.5986],cordoba:[37.8882,-4.7794],'córdoba':[37.8882,-4.7794],salamanca:[40.9701,-5.6635],
   valladolid:[41.6523,-4.7245],'a coruña':[43.3623,-8.4115],'santiago de compostela':[42.8782,-8.5448],vigo:[42.2406,-8.7207],
-  palma:[39.5696,2.6502],'las palmas de gran canaria':[28.1235,-15.4363],'santa cruz de tenerife':[28.4636,-16.2518],'sant cugat del vallès':[41.4722,2.0864]};
+  palma:[39.5696,2.6502],'las palmas de gran canaria':[28.1235,-15.4363],'santa cruz de tenerife':[28.4636,-16.2518],'sant cugat del vallès':[41.4722,2.0864],
+  donostia:[43.3183,-1.9812],'san sebastian':[43.3183,-1.9812],vitoria:[42.8467,-2.6716],'vitoria-gasteiz':[42.8467,-2.6716],caceres:[39.4753,-6.3724],'santa coloma de gramenet':[41.4515,2.208],'castello de la plana':[39.9864,-0.0513],castellon:[39.9864,-0.0513],pontevedra:[42.431,-8.6444],lleida:[41.6176,0.62],girona:[41.9794,2.8214],tarragona:[41.1189,1.2445],reus:[41.1548,1.1078],alicante:[38.3452,-0.481],elche:[38.2699,-0.7126],jaen:[37.7796,-3.7849],huelva:[37.2614,-6.9447],cadiz:[36.5271,-6.2886],badajoz:[38.8794,-6.9707],albacete:[38.9943,-1.8585],toledo:[39.8628,-4.0273],leon:[42.5987,-5.5671],burgos:[42.3439,-3.6969],logrono:[42.4627,-2.445],terrassa:[41.5632,2.0089],sabadell:[41.5463,2.1086],mataro:[41.5381,2.4445],manresa:[41.7254,1.8267],alcorcon:[40.3458,-3.8249],leganes:[40.3272,-3.7635],'pozuelo de alarcon':[40.4357,-3.8134],'alcala de henares':[40.4818,-3.3635],torrejon:[40.4553,-3.4727],fuenlabrada:[40.2842,-3.7942],'san sebastian de los reyes':[40.5444,-3.6269],amadora:[38.7538,-9.2308],almada:[38.679,-9.1569],setubal:[38.5244,-8.8882],aveiro:[40.6405,-8.6538],viseu:[40.661,-7.9097],funchal:[32.6669,-16.9241],leiria:[39.7437,-8.8071],guimaraes:[41.4425,-8.2918],evora:[38.5714,-7.9135],matosinhos:[41.1844,-8.6963],'vila nova de gaia':[41.1239,-8.6118]};
 
 const API = 'https://clinicaltrials.gov/api/v2/studies';
 const FIELDS = ['NCTId','BriefTitle','OfficialTitle','OverallStatus','LeadSponsorName','Phase','Condition','InterventionName','StartDate','PrimaryCompletionDate','EnrollmentCount','LastUpdatePostDate','WhyStopped',
-  'LocationFacility','LocationCity','LocationCountry','LocationStatus','LocationGeoPoint'].join(',');
+  'SecondaryId','LocationFacility','LocationCity','LocationCountry','LocationStatus','LocationGeoPoint'].join(',');
 const siteKey = (n,c) => (String(n||'').trim()+'|'+String(c||'').trim()).toLowerCase().replace(/\s+/g,' ');
 
 async function getJson(url, tries = 4) {
@@ -59,6 +60,7 @@ function normalize(study, groupId) {
     overall:st.overallStatus||'UNKNOWN', conditions:cm.conditions||[], interventions:(am.interventions||[]).map(i=>i.name).filter(Boolean),
     start:(st.startDate||{}).date||'', primaryCompletion:(st.primaryCompletionDate||{}).date||'',
     enrollment:(dm.enrollmentInfo||{}).count??null, updated:st.lastUpdatePostDate||'', whyStopped:st.whyStopped||'',
+    secondaryIds:(id.secondaryIdInfos||[]).map(x=>x.id).filter(Boolean),
     groups:[groupId], sites:[]
   };
   for (const l of (cl.locations||[])) {
@@ -90,6 +92,118 @@ async function build() {
   return trials;
 }
 
+
+/* ------------------------------------------------------------------
+   EU CTIS (EU Clinical Trials Information System) — public search API
+   Only organisation name, city and country of sites are kept: the public
+   records also contain investigators' e-mails/phones, which are NOT stored.
+   ------------------------------------------------------------------ */
+const CTIS = 'https://euclinicaltrials.eu/ctis-public-api/';
+const CTIS_TERMS = {
+  MG:['myasthenia gravis'], CIDP:['CIDP','chronic inflammatory demyelinating'], MMN:['multifocal motor neuropathy'],
+  MYO:['myositis','dermatomyositis','necrotizing myopathy','antisynthetase'], TED:['thyroid eye disease','Graves orbitopathy','thyroid-associated ophthalmopathy'],
+  SJS:['Sjogren'], SSC:['systemic sclerosis'], ITP:['immune thrombocytopenia'],
+};
+// CTIS public status code (per member state) -> CT.gov-style status used by the app.
+// Codes observed in the public API: 2/3 authorised, recruitment not started; 4 ongoing, recruiting; 5 ongoing, not recruiting;
+// 6 halted; 8 ended; 11 not authorised. (Mapping inferred from the data; the raw code is kept in `ctisStatus`.)
+const CTIS_STATUS = {2:'NOT_YET_RECRUITING',3:'NOT_YET_RECRUITING',4:'RECRUITING',5:'ACTIVE_NOT_RECRUITING',6:'SUSPENDED',7:'SUSPENDED',8:'COMPLETED'};
+const RANK = {RECRUITING:5,NOT_YET_RECRUITING:4,ACTIVE_NOT_RECRUITING:3,SUSPENDED:2,COMPLETED:1,UNKNOWN:0};
+const strip = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+const title = s => String(s||'').toLowerCase().replace(/(^|[\s\-'(])\p{L}/gu, m => m.toUpperCase());
+
+async function ctisPost(body, tries = 4) {
+  for (let i = 1; ; i++) {
+    try {
+      const r = await fetch(CTIS + 'search', {method:'POST', headers:{'Content-Type':'application/json', Accept:'application/json'}, body:JSON.stringify(body)});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } catch (e) { if (i >= tries) throw new Error('CTIS search: ' + e.message); await new Promise(r => setTimeout(r, 2000 * i)); }
+  }
+}
+async function ctisRetrieve(ct, tries = 4) {
+  for (let i = 1; ; i++) {
+    try {
+      const r = await fetch(CTIS + 'retrieve/' + ct, {headers:{Accept:'application/json'}});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } catch (e) { if (i >= tries) throw new Error('CTIS retrieve ' + ct + ': ' + e.message); await new Promise(r => setTimeout(r, 2000 * i)); }
+  }
+}
+async function pool(items, n, fn) {
+  const out = []; let i = 0;
+  await Promise.all(Array.from({length:n}, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } }));
+  return out;
+}
+const phaseOf = s => { const m = [...String(s||'').matchAll(/Phase\s+(IV|III|II|I)\b/g)].map(x => ({I:'1',II:'2',III:'3',IV:'4'}[x[1]])); return m.length ? 'Phase ' + [...new Set(m)].join('/') : ''; };
+
+async function buildCtis(ctgov) {
+  // city centroids learned from CT.gov sites (accent-insensitive) -> approximate coordinates for CTIS sites
+  const acc = new Map();
+  for (const t of ctgov) for (const s of t.sites) if (s.lat != null && !s.approx) {
+    const k = strip(s.city); const a = acc.get(k) || {la:0, lo:0, n:0}; a.la += s.lat; a.lo += s.lon; a.n++; acc.set(k, a);
+  }
+  const centroid = city => { const k = strip(city); const a = acc.get(k); if (a) return [a.la/a.n, a.lo/a.n]; const c = CITY_XY[k]; return c || null; };
+  const siteByName = new Map();
+  for (const t of ctgov) for (const s of t.sites) if (s.lat != null && !s.approx) siteByName.set(strip(s.name), s);
+  const secIds = new Map();                                   // EU CT number prefix -> CT.gov trial
+  for (const t of ctgov) for (const id of t.secondaryIds || []) for (const m of id.matchAll(/\d{4}-\d{6}-\d{2}/g)) secIds.set(m[0], t);
+  const nctIds = new Map(ctgov.map(t => [t.id, t]));
+
+  // 1) search
+  const found = new Map();
+  for (const g of GROUPS) for (const term of CTIS_TERMS[g.id]) {
+    for (let page = 1, more = true; more && page <= 10; page++) {
+      const d = await ctisPost({pagination:{page, size:100}, sort:{property:'decisionDate', direction:'DESC'}, searchCriteria:{containAny:term}});
+      for (const x of d.data || []) {
+        if (!(x.trialCountries || []).some(c => /^(Spain|Portugal):/.test(c))) continue;
+        if (!g.re.test([x.ctTitle, x.shortTitle, x.conditions].join(' '))) continue;
+        const f = found.get(x.ctNumber) || {x, groups:new Set()}; f.groups.add(g.id); found.set(x.ctNumber, f);
+      }
+      more = !!d.pagination?.nextPage;
+    }
+  }
+  // 2) retrieve details (sites + per-country status)
+  const out = [], links = [];
+  await pool([...found.keys()], 4, async ct => {
+    const d = await ctisRetrieve(ct), f = found.get(ct), x = f.x, a = d.authorizedApplication || {};
+    const ncts = [...new Set(JSON.stringify(d).match(/NCT\d{8}/g) || [])];
+    const prefix = ct.slice(0, 14);
+    const dup = ncts.map(n => nctIds.get(n)).find(Boolean) || secIds.get(prefix);
+    if (dup) { links.push({nct:dup.id, ct}); return; }       // already tracked via ClinicalTrials.gov
+    const mscs = new Map((a.memberStatesConcerned || []).map(m => [m.mscName, m.mscPublicStatusCode]));
+    const sites = []; let best = 'UNKNOWN', start = '';
+    for (const p of a.authorizedPartsII || []) {
+      const country = p.mscInfo?.countryName; if (!COUNTRIES.includes(country)) continue;
+      const code = mscs.get(country) ?? p.mscInfo?.trialStatus, st = CTIS_STATUS[code] || 'UNKNOWN';
+      if (code === 11) continue;                              // not authorised
+      if (RANK[st] > RANK[best]) best = st;
+      start = start || p.mscInfo?.activeTrialPeriod?.trialStartDate || '';
+      for (const ts of p.trialSites || []) {
+        const o = ts.organisationAddressInfo?.organisation || {}, ad = ts.organisationAddressInfo?.address || {};
+        if (!o.name) continue;
+        const city = title(String(ad.city||'').split(/[.;]/)[0]), name = title(o.name);
+        let lat = null, lon = null, approx = false;
+        const known = siteByName.get(strip(name));
+        if (known) { lat = known.lat; lon = known.lon; }
+        else { const c = centroid(city); if (c) { lat = c[0]; lon = c[1]; approx = true; } }
+        sites.push({name, city, country, status:st, ctisStatus:code, lat, lon, approx});
+      }
+    }
+    if (!sites.length) return;
+    const clean = s => String(s||'').replace(/\s+/g, ' ').trim();
+    out.push({
+      id:ct, source:'ctis', title:clean(String(x.shortTitle ? x.ctTitle.split('\n')[0] : x.ctTitle)).slice(0, 300) || ct,
+      sponsor:x.sponsor || '', phase:phaseOf(x.trialPhase), overall:best,
+      conditions:String(x.conditions||'').split(/,\s*/).slice(0, 6), interventions:x.product ? [clean(x.product).slice(0, 200)] : [],
+      start, primaryCompletion:'', enrollment:x.totalNumberEnrolled ? +x.totalNumberEnrolled || null : null, updated:(x.lastUpdated||'').slice(0,10), whyStopped:'',
+      shortTitle:x.shortTitle || '', relatedNct:ncts, groups:[...f.groups].sort(), sites:sites.sort((p,q) => siteKey(p.name,p.city).localeCompare(siteKey(q.name,q.city)))
+    });
+  });
+  for (const l of links) { const t = nctIds.get(l.nct); if (t) t.euct = l.ct; }
+  return out.sort((p,q) => p.id.localeCompare(q.id));
+}
+
 function diff(oldT, newT, date) {
   const ev = [], om = new Map(oldT.map(t => [t.id, t])), nm = new Map(newT.map(t => [t.id, t]));
   const base = t => ({date, id:t.id, title:t.title, groups:t.groups, sponsor:t.sponsor});
@@ -114,8 +228,15 @@ function diff(oldT, newT, date) {
 const readJson = async (p, def) => { try { return JSON.parse(await readFile(p, 'utf8')); } catch { return def; } };
 
 const now = new Date().toISOString();
-const trials = await build();
+const ctgov = await build();
 const prev = await readJson('data/trials.json', null);
+let ctisTrials = [];
+try { ctisTrials = await buildCtis(ctgov); console.log(`CTIS: ${ctisTrials.length} additional trial(s)`); }
+catch (e) {
+  console.warn('CTIS failed, keeping previous CTIS entries: ' + e.message);
+  ctisTrials = (prev?.trials || []).filter(t => t.source === 'ctis');
+}
+const trials = [...ctgov, ...ctisTrials].sort((a,b) => a.id.localeCompare(b.id));
 if (prev?.trials?.length && trials.length < prev.trials.length * 0.7) {
   console.error(`Refusing to overwrite: ${trials.length} trials vs ${prev.trials.length} previously (>30% drop).`);
   process.exit(1);
@@ -125,12 +246,12 @@ if (trials.length === 0) { console.error('No trials returned'); process.exit(1);
 await mkdir('data', { recursive: true });
 const changes = await readJson('data/changes.json', { events: [] });
 const cutoff = Date.now() - 365 * 864e5;
-if (prev) {
+if (prev && !process.argv.includes('--no-events')) {
   const fresh = diff(prev.trials, trials, now);
   changes.events = [...fresh, ...changes.events].filter(e => Date.parse(e.date) >= cutoff).slice(0, 2000);
   console.log(`${fresh.length} change event(s)`);
-} else console.log('Baseline snapshot (no previous data)');
+} else console.log('No change events recorded (baseline or --no-events)');
 changes.updated = now;
-await writeFile('data/trials.json', JSON.stringify({ fetchedAt: now, source: 'ClinicalTrials.gov API v2', trials }) + '\n');
+await writeFile('data/trials.json', JSON.stringify({ fetchedAt: now, sources: ['ClinicalTrials.gov API v2', 'EU CTIS public API'], trials }) + '\n');
 await writeFile('data/changes.json', JSON.stringify(changes, null, 1) + '\n');
 console.log(`Wrote ${trials.length} trials`);
