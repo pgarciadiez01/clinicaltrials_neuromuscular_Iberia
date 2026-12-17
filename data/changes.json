@@ -1,4 +1,18 @@
 {
- "events": [],
- "updated": "2026-12-16T14:52:11.094Z"
+ "events": [
+  {
+   "date": "2026-12-17T10:57:32.089Z",
+   "id": "2026-527231-34-00",
+   "title": "A study to find out how safe is and how well XmAb657 works in healthy participants and participants with autoimmune diseases",
+   "groups": [
+    "SJS",
+    "SSC"
+   ],
+   "sponsor": "Xencor Inc.",
+   "type": "new_trial",
+   "status": "NOT_YET_RECRUITING",
+   "detail": "2 site(s) in Iberia"
+  }
+ ],
+ "updated": "2026-12-17T10:57:32.089Z"
 }

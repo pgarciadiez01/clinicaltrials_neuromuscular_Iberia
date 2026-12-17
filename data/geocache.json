@@ -39,6 +39,7 @@
 "unidade local de saude de santo antonio e.p.e.|porto|Portugal":{"ok":true,"lat":41.14706,"lon":-8.6191,"osm":"amenity/hospital","q":"Hospital de Santo Antonio, Porto","guess":true,"t":"2026-12-16T12:29:55.496Z"},
 "unidade local de saude de sao joao e.p.e.|porto|Portugal":{"ok":true,"lat":41.18106,"lon":-8.6012,"osm":"amenity/hospital","q":"Hospital de Sao Joao, Porto","guess":true,"t":"2026-12-16T12:30:15.101Z"},
 "unidade local de saude de sao jose e.p.e.|lisbon|Portugal":{"ok":true,"lat":38.7182,"lon":-9.13794,"osm":"amenity/hospital","q":"Hospital Sao Jose, Lisbon","guess":true,"t":"2026-12-16T12:30:21.940Z"},
+"unidade local de saude do alto ave e.p.e.|guimaraes|Portugal":{"ok":false,"t":"2026-12-17T10:57:57.081Z"},
 "unidade local de saude do alto minho e.p.e.|ponte de lima|Portugal":{"ok":false,"t":"2026-12-16T12:29:24.706Z"},
 "unidade local de saude lisboa ocidental e.p.e.|lisbon|Portugal":{"ok":false,"t":"2026-12-16T12:30:00.051Z"},
 "university clinical hospital virgen de la arrixaca|murcia|Spain":{"ok":false,"t":"2026-12-16T12:30:10.555Z"},
