@@ -1,6 +1,18 @@
 {
  "events": [
   {
+   "date": "2026-12-22T11:35:54.250Z",
+   "id": "2026-525995-25-00",
+   "title": "A phase 2, open-label, single-arm study of ianalumab in addition to eltrombopag in pediatric patients with primary immune thrombocytopenia who had an insufficient response to or relapsed after first-line corticosteroid treatment (VAYHIT-P).",
+   "groups": [
+    "ITP"
+   ],
+   "sponsor": "Novartis Pharma AG",
+   "type": "new_trial",
+   "status": "NOT_YET_RECRUITING",
+   "detail": "4 site(s) in Iberia"
+  },
+  {
    "date": "2026-12-17T10:57:32.089Z",
    "id": "2026-527231-34-00",
    "title": "A study to find out how safe is and how well XmAb657 works in healthy participants and participants with autoimmune diseases",
@@ -14,5 +26,5 @@
    "detail": "2 site(s) in Iberia"
   }
  ],
- "updated": "2026-12-21T11:48:15.915Z"
+ "updated": "2026-12-22T11:35:54.250Z"
 }
