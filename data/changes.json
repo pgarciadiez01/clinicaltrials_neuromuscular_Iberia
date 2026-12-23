@@ -1,6 +1,42 @@
 {
  "events": [
   {
+   "date": "2026-12-23T11:28:20.423Z",
+   "id": "NCT06414954",
+   "title": "Safety and Efficacy of 3 Dose Levels of NMD670 in Adult Patients With Myasthenia Gravis",
+   "groups": [
+    "MG"
+   ],
+   "sponsor": "NMD Pharma A/S",
+   "type": "status_change",
+   "from": "RECRUITING",
+   "to": "ACTIVE_NOT_RECRUITING",
+   "detail": ""
+  },
+  {
+   "date": "2026-12-23T11:28:20.423Z",
+   "id": "NCT07047690",
+   "title": "A Study of Nemolizumab for the Treatment of Adults With Systemic Sclerosis",
+   "groups": [
+    "SSC"
+   ],
+   "sponsor": "Galderma R&D",
+   "type": "new_trial",
+   "status": "RECRUITING",
+   "detail": "7 site(s) in Iberia"
+  },
+  {
+   "date": "2026-12-23T11:28:20.423Z",
+   "id": "2025-522294-11-00",
+   "title": "A Phase 2, Multicenter, Randomized, Double-Blind, Placebo-Controlled, Dose-Ranging Study of Nemolizumab in Adult Patients with Systemic Sclerosis, including a 52-Week Main Treatment Period and a 156-Week Extension Treatment Period",
+   "groups": [
+    "SSC"
+   ],
+   "sponsor": "Galderma S.A.",
+   "type": "removed_trial",
+   "detail": "No longer returned by the registry search"
+  },
+  {
    "date": "2026-12-22T11:35:54.250Z",
    "id": "2026-525995-25-00",
    "title": "A phase 2, open-label, single-arm study of ianalumab in addition to eltrombopag in pediatric patients with primary immune thrombocytopenia who had an insufficient response to or relapsed after first-line corticosteroid treatment (VAYHIT-P).",
@@ -26,5 +62,5 @@
    "detail": "2 site(s) in Iberia"
   }
  ],
- "updated": "2026-12-22T11:35:54.250Z"
+ "updated": "2026-12-23T11:28:20.423Z"
 }
