@@ -1,6 +1,37 @@
 {
  "events": [
   {
+   "date": "2026-12-24T11:28:16.548Z",
+   "id": "2024-514972-42-00",
+   "title": "VRDN-003-301: A phase 3, randomized, double-masked, placebo-controlled, efficacy, safety, and tolerability study of VRDN-003 in participants with active thyroid eye disease (TED)",
+   "groups": [
+    "TED"
+   ],
+   "sponsor": "Viridian Therapeutics Inc.",
+   "type": "status_change",
+   "from": "ACTIVE_NOT_RECRUITING",
+   "to": "COMPLETED",
+   "detail": ""
+  },
+  {
+   "date": "2026-12-24T11:28:16.548Z",
+   "id": "2024-514972-42-00",
+   "title": "VRDN-003-301: A phase 3, randomized, double-masked, placebo-controlled, efficacy, safety, and tolerability study of VRDN-003 in participants with active thyroid eye disease (TED)",
+   "groups": [
+    "TED"
+   ],
+   "sponsor": "Viridian Therapeutics Inc.",
+   "type": "site_status",
+   "sites": [
+    "Clinica De Oftalmologia De Cordoba S.l. (Cordoba): ACTIVE_NOT_RECRUITING → COMPLETED",
+    "Complexo Hospitalario Universitario De Santiago (Santiago De Compostela): ACTIVE_NOT_RECRUITING → COMPLETED",
+    "Hospital Clinico San Carlos (Madrid): ACTIVE_NOT_RECRUITING → COMPLETED",
+    "Hospital Universitario Miguel Servet (Zaragoza): ACTIVE_NOT_RECRUITING → COMPLETED",
+    "Hospital Universitario Ramon Y Cajal (Madrid): ACTIVE_NOT_RECRUITING → COMPLETED",
+    "Hospital Universitario Virgen De La Macarena (Sevilla): ACTIVE_NOT_RECRUITING → COMPLETED"
+   ]
+  },
+  {
    "date": "2026-12-23T11:28:20.423Z",
    "id": "NCT06414954",
    "title": "Safety and Efficacy of 3 Dose Levels of NMD670 in Adult Patients With Myasthenia Gravis",
@@ -62,5 +93,5 @@
    "detail": "2 site(s) in Iberia"
   }
  ],
- "updated": "2026-12-23T11:28:20.423Z"
+ "updated": "2026-12-24T11:28:16.548Z"
 }
