@@ -1,6 +1,60 @@
 {
  "events": [
   {
+   "date": "2026-12-29T12:31:50.525Z",
+   "id": "NCT06544499",
+   "title": "A Study to Assess the Efficacy and Safety of Efgartigimod IV in Adult Participants With Primary Immune Thrombocytopenia",
+   "groups": [
+    "ITP"
+   ],
+   "sponsor": "argenx",
+   "type": "site_status",
+   "sites": [
+    "University Hospital Quironsalud Madrid (Pozuelo de Alarcón): RECRUITING → TERMINATED"
+   ]
+  },
+  {
+   "date": "2026-12-29T12:31:50.525Z",
+   "id": "NCT07284420",
+   "title": "ADAPT Forward 1 - ISA1 - a Study to Evaluate Empasiprubart IV as add-on Therapy to Efgartigimod IV in Participants With AChR-Ab Seropositive Generalized Myasthenia Gravis With a Partial Clinical Response to Efgartigimod",
+   "groups": [
+    "MG"
+   ],
+   "sponsor": "argenx",
+   "type": "status_change",
+   "from": "RECRUITING",
+   "to": "ACTIVE_NOT_RECRUITING",
+   "detail": ""
+  },
+  {
+   "date": "2026-12-29T12:31:50.525Z",
+   "id": "NCT07497087",
+   "title": "A Study to Test Whether Nerandomilast Helps People With Systemic Sclerosis",
+   "groups": [
+    "SSC"
+   ],
+   "sponsor": "Boehringer Ingelheim",
+   "type": "sites_added",
+   "sites": [
+    "CS Parc Tauli (Sabadell)",
+    "Hospital Universitario Juan Ramon Jimenez (Huelva)"
+   ]
+  },
+  {
+   "date": "2026-12-29T12:31:50.525Z",
+   "id": "NCT07497087",
+   "title": "A Study to Test Whether Nerandomilast Helps People With Systemic Sclerosis",
+   "groups": [
+    "SSC"
+   ],
+   "sponsor": "Boehringer Ingelheim",
+   "type": "sites_removed",
+   "sites": [
+    "CS Parc Taulí (Sabadell)",
+    "Hospital Universitario Juan Ramón Jimenez (Huelva)"
+   ]
+  },
+  {
    "date": "2026-12-24T11:28:16.548Z",
    "id": "2024-514972-42-00",
    "title": "VRDN-003-301: A phase 3, randomized, double-masked, placebo-controlled, efficacy, safety, and tolerability study of VRDN-003 in participants with active thyroid eye disease (TED)",
@@ -93,5 +147,5 @@
    "detail": "2 site(s) in Iberia"
   }
  ],
- "updated": "2026-12-28T13:05:18.655Z"
+ "updated": "2026-12-29T12:31:50.525Z"
 }
