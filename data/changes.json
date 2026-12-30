@@ -1,6 +1,30 @@
 {
  "events": [
   {
+   "date": "2026-12-30T11:52:23.576Z",
+   "id": "NCT06544499",
+   "title": "A Study to Assess the Efficacy and Safety of Efgartigimod IV in Adult Participants With Primary Immune Thrombocytopenia",
+   "groups": [
+    "ITP"
+   ],
+   "sponsor": "argenx",
+   "type": "site_status",
+   "sites": [
+    "University Hospital Quironsalud Madrid (Pozuelo de Alarcón): TERMINATED → COMPLETED"
+   ]
+  },
+  {
+   "date": "2026-12-30T11:52:23.576Z",
+   "id": "2026-526419-13-00",
+   "title": "ROSY-S: Rollover Study for Participants Who have Completed a Previous Study with Anifrolumab (Saphnelo) and Are Assessed by the Investigator to Clinically Beneﬁt From Continued Treatment",
+   "groups": [
+    "SSC"
+   ],
+   "sponsor": "AstraZeneca AB",
+   "type": "removed_trial",
+   "detail": "No longer returned by the registry search"
+  },
+  {
    "date": "2026-12-29T12:31:50.525Z",
    "id": "NCT06544499",
    "title": "A Study to Assess the Efficacy and Safety of Efgartigimod IV in Adult Participants With Primary Immune Thrombocytopenia",
@@ -147,5 +171,5 @@
    "detail": "2 site(s) in Iberia"
   }
  ],
- "updated": "2026-12-29T12:31:50.525Z"
+ "updated": "2026-12-30T11:52:23.576Z"
 }
